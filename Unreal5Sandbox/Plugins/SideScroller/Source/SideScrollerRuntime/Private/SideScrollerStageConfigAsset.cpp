@@ -5,18 +5,18 @@
 
 FString USideScrollerStageConfigAsset::BuildStageOptions(FName Id)
 {
-    return TEXT("StageName=") + Id.ToString();
+    return TEXT("StageId=") + Id.ToString();
 }
 
 bool USideScrollerStageConfigAsset::ParseStageOptions(const FString& Options, FName& OutId, FString& OutError)
 {
     OutId = NAME_None;
     OutError.Reset();
-    if (!UGameplayStatics::HasOption(Options, TEXT("StageName=")))
+    if (!UGameplayStatics::HasOption(Options, TEXT("StageId")))
     {
         return true;
     }
-    const FString Text = UGameplayStatics::ParseOption(Options, TEXT("StageName="));
+    const FString Text = UGameplayStatics::ParseOption(Options, TEXT("StageId"));
     if (Text.IsEmpty() || Text.Len() >= NAME_SIZE || FName(*Text).IsNone())
     {
         OutError = TEXT("StageId option is empty or invalid.");
@@ -63,31 +63,18 @@ bool USideScrollerStageConfigAsset::ResolveStage(FName RequestedId, const FStrin
     }
     else
     {
-        const FString Map = UWorld::RemovePIEPrefix(MapPackageName);
-        for (const FSideScrollerStageConfig& Stage : Stages)
+        if (Config->ObjectSpawnTable.IsNull())
         {
-            if (!Stage.Level.IsNull() && Stage.Level.ToSoftObjectPath().GetLongPackageName() == Map)
-            {
-                if (Config)
-                {
-                    OutError = TEXT("Multiple stages use this map; supply StageId explicitly.");
-                    return false;
-                }
-                Config = &Stage;
-                OutId = Stage.StageId;
-            }
-        }
-        if (!Config)
-        {
-            OutError = TEXT("No StageId was supplied and no StageConfigs Level matches this map.");
+            OutError = FString::Printf(TEXT("StageId %s needs an Object Spawn Table soft reference."), *OutId.ToString());
             return false;
         }
+        else
+        {
+            OutError = TEXT("No StageId was supplied and no StageConfigs Level matches this map.");
+            return false;   
+        }
     }
-    if (Config->ObjectSpawnTable.IsNull())
-    {
-        OutError = FString::Printf(TEXT("StageId %s needs an Object Spawn Table soft reference."), *OutId.ToString());
-        return false;
-    }
+    
     OutConfig = *Config;
     return true;
 }

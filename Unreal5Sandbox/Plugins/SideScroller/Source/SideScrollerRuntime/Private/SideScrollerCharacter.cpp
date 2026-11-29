@@ -12,6 +12,11 @@ ESideScrollerCategory ASideScrollerCharacter::GetCategory_Implementation() const
     return ObjectComponent->GetCategory();
 }
 
+USideScrollerObjectComponent* ASideScrollerCharacter::GetObjectComponent_Implementation() const
+{
+    return ObjectComponent;
+}
+
 ESideScrollerHorizontalDirection ASideScrollerCharacter::GetHorizontalDirection_Implementation() const
 {
     return ObjectComponent->GetHorizontalDirection();

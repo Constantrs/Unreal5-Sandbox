@@ -23,15 +23,24 @@ float USideScrollerObjectComponent::GetHorizontalDirectionValue() const
 void USideScrollerObjectComponent::SetCategory(ESideScrollerCategory InCategory)
 {
     Category = InCategory;
-    if (HasBegunPlay()) RegisterWithGameState();
+    if (HasBegunPlay())
+    {
+        RegisterWithGameState();
+    }
 }
 
 bool USideScrollerObjectComponent::RegisterWithGameState()
 {
-    if (ASideScrollerGameState* Previous = RegisteredGameState.Get()) Previous->UnregisterObject(GetOwner());
+    if (ASideScrollerGameState* Previous = RegisteredGameState.Get())
+    {
+        Previous->UnregisterObject(GetOwner());
+    }
     RegisteredGameState.Reset();
     ASideScrollerGameState* State = GetWorld() ? GetWorld()->GetGameState<ASideScrollerGameState>() : nullptr;
-    if (!State || !State->RegisterObject(GetOwner())) return false;
+    if (!State || !State->RegisterObject(GetOwner()))
+    {
+        return false;
+    }
     RegisteredGameState = State;
     return true;
 }
@@ -72,7 +81,10 @@ void USideScrollerObjectComponent::BeginPlay()
 
 void USideScrollerObjectComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    if (ASideScrollerGameState* State = RegisteredGameState.Get()) State->UnregisterObject(GetOwner());
+    if (ASideScrollerGameState* State = RegisteredGameState.Get())
+    {
+        State->UnregisterObject(GetOwner());
+    }
     RegisteredGameState.Reset();
     Super::EndPlay(EndPlayReason);
 }

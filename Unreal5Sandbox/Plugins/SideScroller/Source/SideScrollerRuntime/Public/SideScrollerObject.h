@@ -22,6 +22,9 @@ public:
     ESideScrollerCategory GetCategory() const;
 
     UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
+    USideScrollerObjectComponent* GetObjectComponent() const;
+    
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
     ESideScrollerHorizontalDirection GetHorizontalDirection() const;
 
     UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")

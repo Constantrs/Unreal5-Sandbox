@@ -17,6 +17,11 @@ ESideScrollerCategory ASideScrollerTriggerBox::GetCategory_Implementation() cons
 	return ObjectComponent->GetCategory();
 }
 
+USideScrollerObjectComponent* ASideScrollerTriggerBox::GetObjectComponent_Implementation() const
+{
+	return ObjectComponent;
+}
+
 ESideScrollerHorizontalDirection ASideScrollerTriggerBox::GetHorizontalDirection_Implementation() const
 {
 	return ObjectComponent->GetHorizontalDirection();

@@ -23,6 +23,11 @@ ESideScrollerCategory ASideScrollerPawn::GetCategory_Implementation() const
     return ObjectComponent->GetCategory();
 }
 
+USideScrollerObjectComponent* ASideScrollerPawn::GetObjectComponent_Implementation() const
+{
+    return ObjectComponent;
+}
+
 ESideScrollerHorizontalDirection ASideScrollerPawn::GetHorizontalDirection_Implementation() const
 {
     return ObjectComponent->GetHorizontalDirection();

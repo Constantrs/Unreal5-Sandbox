@@ -17,6 +17,7 @@ public:
 	ASideScrollerTriggerBox(const FObjectInitializer& ObjectInitializer);
 
 	virtual ESideScrollerCategory GetCategory_Implementation() const override;
+	virtual USideScrollerObjectComponent* GetObjectComponent_Implementation() const override;
 	virtual ESideScrollerHorizontalDirection GetHorizontalDirection_Implementation() const override;
 	virtual float GetHorizontalDirectionValue_Implementation() const override;
 	virtual void SetRootSkeletalMeshComponent_Implementation(USkeletalMeshComponent* Component) override;
@@ -26,6 +27,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "SideScroller|Trigger")
 	bool IsStageReady() const;
 
+protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SideScroller|Components")
 	TObjectPtr<USideScrollerObjectComponent> ObjectComponent;
 };

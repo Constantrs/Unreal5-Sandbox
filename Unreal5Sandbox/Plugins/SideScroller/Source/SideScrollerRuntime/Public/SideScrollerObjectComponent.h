@@ -6,6 +6,7 @@
 #include "SideScrollerObjectComponent.generated.h"
 
 class ASideScrollerGameState;
+class USideScrollerObjectComponent;
 class USkeletalMeshComponent;
 class USkeletalMesh;
 
@@ -19,7 +20,7 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "SideScroller|Object")
     ESideScrollerCategory GetCategory() const { return Category; }
-
+    
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Object")
     void SetCategory(ESideScrollerCategory InCategory);
 
