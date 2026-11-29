@@ -9,28 +9,10 @@
 class USkeletalMesh;
 
 USTRUCT(BlueprintType)
-struct FCharaSkeletonAssetRef
+struct SIDESCROLLERRUNTIME_API FSideScrollerMeshData
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	FName AssetName = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (AssetBundles = "Skeleton"))
-	TSoftObjectPtr<USkeletalMesh> SkeletonAsset;
-};
-
-
-UCLASS(ClassGroup = (SideScroller))
-class SIDESCROLLERRUNTIME_API USideScrollerCharaDataAsset : public UPrimaryDataAsset
-{
-	GENERATED_BODY()
-public:
-	static const FPrimaryAssetType PrimaryAssetType;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MeshAsset", meta = (TitleProperty = "AssetName"))
-	FCharaSkeletonAssetRef SkeletalAssetRef;
-	
-	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
-
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mesh", meta = (AssetBundles = "Mesh"))
+	TSoftObjectPtr<USkeletalMesh> SkeletalMesh;
 };

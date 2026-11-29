@@ -5,8 +5,8 @@
 #include "SideScrollerStageConfigAsset.generated.h"
 
 class UDataTable;
-class USideScrollerEnemyReferenceAsset;
-class USideScrollerTriggerRefAsset;
+class USSDataAsset_EnemyCatalog;
+class USSDataAsset_TriggerCatalog;
 
 USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
@@ -17,10 +17,10 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 	FName StageId = NAME_None;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TSoftObjectPtr<USideScrollerEnemyReferenceAsset> EnemyAssets;
+	TSoftObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TSoftObjectPtr<USideScrollerTriggerRefAsset> TriggerAssets;
+	TSoftObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<UDataTable> ObjectSpawnTable;
@@ -30,9 +30,6 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 	TSoftObjectPtr<UWorld> Level;
 };
 
-/**
- * 
- */
 UCLASS(ClassGroup = (SideScroller))
 class SIDESCROLLERRUNTIME_API USideScrollerStageConfigAsset : public UDataAsset
 {

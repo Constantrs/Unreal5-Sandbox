@@ -7,7 +7,7 @@
 #include "SideScrollerGameMode.generated.h"
 
 struct FStreamableHandle;
-class USideScrollerCharaDataAsset;
+class USSDataAsset_CharaAsset;
 class USkeletalMesh;
 
 UENUM(BlueprintType)
@@ -55,10 +55,10 @@ protected:
     TObjectPtr<USideScrollerStageConfigAsset> StageConfigs;
     
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Reference")
-    TWeakObjectPtr<USideScrollerEnemyReferenceAsset> EnemyRefAssets;
+    TWeakObjectPtr<USSDataAsset_EnemyCatalog> EnemyRefAssets;
 
     UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Stage|Reference")
-    TWeakObjectPtr<USideScrollerTriggerRefAsset> TriggerRefAssets;
+    TWeakObjectPtr<USSDataAsset_TriggerCatalog> TriggerRefAssets;
 
     UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Stage|Objects")
     TWeakObjectPtr<UDataTable> ObjectSpawnTable;
@@ -77,7 +77,7 @@ protected:
     virtual void OnObjectsLoadFailed(const FString& Reason);
     
     void StartStageConfigLoading();
-    void StartObjectLoading(USideScrollerEnemyReferenceAsset* EnemyCatalog, USideScrollerTriggerRefAsset* TriggerCatalog, UDataTable* Table);
+    void StartObjectLoading(USSDataAsset_EnemyCatalog* EnemyCatalog, USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* Table);
     
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

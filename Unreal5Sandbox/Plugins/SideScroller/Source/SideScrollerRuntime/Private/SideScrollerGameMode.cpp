@@ -105,8 +105,8 @@ void ASideScrollerGameMode::StartStageConfigLoading()
     GetWorldTimerManager().SetTimer(LoadProgressTimer, this, &ASideScrollerGameMode::UpdateLoadingProgress, 0.02f, true);
 }
 
-void ASideScrollerGameMode::StartObjectLoading(USideScrollerEnemyReferenceAsset* EnemyCatalog,
-    USideScrollerTriggerRefAsset* TriggerCatalog, UDataTable* Table)
+void ASideScrollerGameMode::StartObjectLoading(USSDataAsset_EnemyCatalog* EnemyCatalog,
+    USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* Table)
 {
     if (LoadState != ESideScrollerLoadState::Uninitialized || bEndingPlay)
     {
@@ -207,7 +207,7 @@ void ASideScrollerGameMode::SpawnObjects()
             if (const FSideScrollerLoadedEnemy* Loaded = SpawnData.Enemies.Find(Row.ObjectInfo.Id))
             {
                 SpawnClass = Loaded->Class;
-                ExpectedMesh = Loaded->Mesh;
+                ExpectedMesh = Loaded->MeshData;
             }
         }
         if (!SpawnClass || (!bTrigger && !ExpectedMesh))

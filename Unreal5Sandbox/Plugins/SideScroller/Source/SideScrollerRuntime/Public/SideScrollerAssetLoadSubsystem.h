@@ -2,20 +2,29 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
-#include "SideScrollerEnemyReferenceAsset.h"
-#include "SideScrollerTriggerRefAsset.h"
+#include "SSDataAsset_EnemyCatalog.h"
+#include "SSDataAsset_TriggerCatalog.h"
 #include "SideScrollerObjectSpawnTable.h"
 #include "SideScrollerStageConfigAsset.h"
 #include "SideScrollerAssetLoadSubsystem.generated.h"
 
 struct FStreamableHandle;
-class USideScrollerCharaDataAsset;
 class USkeletalMesh;
+class USSDataAsset_CharaAsset;
+class USSPrimaryDataAsset_Enemy;
+class USSPrimaryDataAsset_Trigger;
 
 UENUM(BlueprintType)
 enum class ESideScrollerAssetLoadState : uint8
 {
-	Unknown, Queued, LoadingStageConfig, LoadingDefinitions, LoadingMeshes, Ready, Failed, Cancelled
+	Unknown = 0,
+	Queued,
+	LoadingStageConfig,
+	LoadingDefinitions,
+	LoadingMeshes,
+	Ready,
+	Failed,
+	Cancelled
 };
 
 USTRUCT(BlueprintType)
@@ -24,16 +33,16 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedEnemy
 	GENERATED_BODY()
 	
 	UPROPERTY(Transient, BlueprintReadOnly)
-	FSideScrollerEnemyEntry Entry;
+	FSideScrollerEnemyAssetInfo AssetInfo;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<UClass> Class;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	TObjectPtr<USideScrollerCharaDataAsset> Definition;
+	TObjectPtr<USSPrimaryDataAsset_Enemy> Definition;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	TObjectPtr<USkeletalMesh> Mesh;
+	TObjectPtr<USkeletalMesh> MeshData;
 };
 
 USTRUCT(BlueprintType)
@@ -42,10 +51,13 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedTrigger
 	GENERATED_BODY()
 	
 	UPROPERTY(Transient, BlueprintReadOnly)
-	FSideScrollerTriggerEntry Entry;
+	FSideScrollerTriggerAssetInfo AssetInfo;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<UClass> Class;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	TObjectPtr<USSPrimaryDataAsset_Trigger> Definition;
 };
 
 USTRUCT(BlueprintType)
@@ -56,10 +68,10 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageLoadResult
 	FName StageId;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	TObjectPtr<USideScrollerEnemyReferenceAsset> EnemyAssets;
+	TObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	TObjectPtr<USideScrollerTriggerRefAsset> TriggerAssets;
+	TObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<UDataTable> ObjectSpawnTable;
@@ -89,10 +101,18 @@ struct FSideScrollerAssetLoadBatch
 
 	ESideScrollerAssetLoadState State = ESideScrollerAssetLoadState::Queued;
 	FString Error;
+	
 	TSharedPtr<FStreamableHandle> ConfigHandle;
 	TSharedPtr<FStreamableHandle> CatalogsHandle;
-	TSharedPtr<FStreamableHandle> DefinitionsHandle;
-	TSharedPtr<FStreamableHandle> MeshesHandle;
+	TSharedPtr<FStreamableHandle> EnemyHandle;
+	TSharedPtr<FStreamableHandle> TriggerHandle;
+
+	TArray<FPrimaryAssetId> EnemyPrimaryIds;
+	TArray<FPrimaryAssetId> TriggerPrimaryIds;
+	TArray<FPrimaryAssetId>OwnedPrimaryIds;
+
+	bool bEnemiesReady = false;
+	bool bTriggersReady = false;
 	TSet<int32> EnemyIds;
 	TSet<int32> TriggerIds;
 };
@@ -113,7 +133,7 @@ public:
 
 	/** Optional entry point when small catalogs/table resources are already loaded. */
 	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
-	int32 LoadObjectAssets(USideScrollerEnemyReferenceAsset* EnemyCatalog, USideScrollerTriggerRefAsset* TriggerCatalog, UDataTable* SpawnTable);
+	int32 LoadObjectAssets(USSDataAsset_EnemyCatalog* EnemyCatalog, USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* SpawnTable);
 
     UFUNCTION(BlueprintPure, Category = "SideScroller|Assets")
     ESideScrollerAssetLoadState GetLoadState(int32 RequestId) const;
@@ -131,7 +151,7 @@ public:
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
     bool CancelBatch(int32 RequestId);
 
-    /** Releases only this batch's handles/cache. Cancels unfinished work silently; never destroys Actors. */
+	/** Releases this batch; the last local user calls UnloadPrimaryAsset. Never destroys Actors. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
     bool ReleaseBatch(int32 RequestId);
 
@@ -152,6 +172,10 @@ protected:
 
 private:
     int32 CreateBatch();
+	void ClearBatchResources(FSideScrollerAssetLoadBatch& Batch);
+	void CompleteBatch(int32 Id);
+	void FailBatch(int32 Id, const FString& Reason);
+	
 	void BeginStageLoad(int32 Id);
 	void OnConfigLoaded(int32 Id);
 	
@@ -159,15 +183,17 @@ private:
 	void OnCatalogsLoaded(int32 Id);
 	
 	void BeginDefinitionsLoad(int32 Id);
-	void OnDefinitionsLoaded(int32 Id);
+	void RequestPrimaryGroup(int32 Id, bool bEnemyGroup);
+	void OnPrimaryGroupLoaded(int32 Id, bool bEnemyGroup);
+	void TryCompletePrimaryGroups(int32 Id);
 	
-    void OnMeshesLoaded(int32 Id);
-    void CompleteBatch(int32 Id);
-    void FailBatch(int32 Id, const FString& Reason);
-    static void ClearBatchResources(FSideScrollerAssetLoadBatch& Batch);
     void ShutdownBatches();
 
-    UPROPERTY(Transient) TMap<int32, FSideScrollerAssetLoadBatch> Batches;
-    int32 LastRequestId = 0;
+    UPROPERTY(Transient)
+	TMap<int32, FSideScrollerAssetLoadBatch> Batches;
+	
+	// Coordinate this subsystem's consumers before clearing AssetManager's global load state.
+	TMap<FPrimaryAssetId, int32> PrimaryAssetUsers;
+	int32 LastRequestId = 0;
     bool bShuttingDown = false;
 };
