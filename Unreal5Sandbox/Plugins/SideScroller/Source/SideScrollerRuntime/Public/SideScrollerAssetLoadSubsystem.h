@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "SideScrollerCharaDataAsset.h"
 #include "SSDataAsset_EnemyCatalog.h"
 #include "SSDataAsset_TriggerCatalog.h"
 #include "SideScrollerObjectSpawnTable.h"
@@ -42,7 +43,7 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedEnemy
 	TObjectPtr<USSPrimaryDataAsset_Enemy> Definition;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
-	TObjectPtr<USkeletalMesh> MeshData;
+	FSideScrollerMeshData MeshData;
 };
 
 USTRUCT(BlueprintType)

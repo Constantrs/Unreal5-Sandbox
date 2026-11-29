@@ -407,8 +407,8 @@ void USideScrollerAssetLoadSubsystem::OnPrimaryGroupLoaded(int32 Id, bool bEnemy
             FSideScrollerLoadedEnemy& Loaded = Pair.Value;
             Loaded.Definition = Cast<USSPrimaryDataAsset_Enemy>(UAssetManager::Get().GetPrimaryAssetObject(Loaded.AssetInfo.PrimaryAssetId));
             Loaded.Class = Loaded.Definition ? Loaded.Definition->EnemyClass.Get() : nullptr;
-            Loaded.MeshData = Loaded.Definition ? Loaded.Definition->MeshData.SkeletalMesh.Get() : nullptr;
-            if (!IsValidObjectClass(Loaded.Class) || !Loaded.MeshData)
+            Loaded.MeshData = Loaded.Definition ? Loaded.Definition->MeshData : FSideScrollerMeshData();
+            if (!IsValidObjectClass(Loaded.Class) || !Loaded.MeshData.SkeletalMesh.Get())
             {
                 FailBatch(Id, FString::Printf(TEXT("Enemy Id=%d: invalid definition, class, interface or mesh; check Gameplay bundle."), Pair.Key));
                 return;

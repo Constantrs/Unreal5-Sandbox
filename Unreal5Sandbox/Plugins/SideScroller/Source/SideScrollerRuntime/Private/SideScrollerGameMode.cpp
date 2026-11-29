@@ -198,6 +198,8 @@ void ASideScrollerGameMode::SpawnObjects()
         const bool bTrigger = Row.ObjectInfo.Category == ESideScrollerCategory::TGR;
         UClass* SpawnClass = nullptr;
         USkeletalMesh* ExpectedMesh = nullptr;
+        FVector MeshRelativeLocation = FVector::ZeroVector;
+        FRotator MeshRelativeRotation = FRotator::ZeroRotator;
         if (bTrigger)
         {
             if (const FSideScrollerLoadedTrigger* Loaded = SpawnData.Triggers.Find(Row.ObjectInfo.Id)) SpawnClass = Loaded->Class;
@@ -207,7 +209,9 @@ void ASideScrollerGameMode::SpawnObjects()
             if (const FSideScrollerLoadedEnemy* Loaded = SpawnData.Enemies.Find(Row.ObjectInfo.Id))
             {
                 SpawnClass = Loaded->Class;
-                ExpectedMesh = Loaded->MeshData;
+                ExpectedMesh = Loaded->MeshData.SkeletalMesh.Get();
+                MeshRelativeLocation = Loaded->MeshData.RelativeLocation;
+                MeshRelativeRotation = Loaded->MeshData.RelativeRotation;
             }
         }
         if (!SpawnClass || (!bTrigger && !ExpectedMesh))
@@ -229,10 +233,12 @@ void ASideScrollerGameMode::SpawnObjects()
             FailObjectLoading(TEXT("Spawned object requires SideScrollerObjectComponent.")); return;
         }
         Object->SetCategory(Row.ObjectInfo.Category);
+        Object->SetObjectParam(Row.ObjectParam);
         if (!bTrigger)
         {
-            Object->SetRootMeshAsset(ExpectedMesh);
+            Object->SetRootMeshAsset(ExpectedMesh, MeshRelativeLocation, MeshRelativeRotation);
         }
+        
         Actor->FinishSpawning(Row.Transform);
         if (bEndingPlay)
         {

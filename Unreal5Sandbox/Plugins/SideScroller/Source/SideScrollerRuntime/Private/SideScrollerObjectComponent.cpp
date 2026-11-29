@@ -53,10 +53,7 @@ void USideScrollerObjectComponent::SetRootSkeletalMeshComponent(USkeletalMeshCom
     }
     
     RootSkeletalMeshComponent = Component;
-    if (Component && InitialMesh)
-    {
-        Component->SetSkeletalMeshAsset(InitialMesh);
-    }
+    ApplyInitialMesh();
 }
 
 USkeletalMeshComponent* USideScrollerObjectComponent::GetRootSkeletalMeshComponent() const
@@ -64,13 +61,14 @@ USkeletalMeshComponent* USideScrollerObjectComponent::GetRootSkeletalMeshCompone
     return IsValid(RootSkeletalMeshComponent) ? RootSkeletalMeshComponent.Get() : nullptr;
 }
 
-void USideScrollerObjectComponent::SetRootMeshAsset(USkeletalMesh* Mesh)
+void USideScrollerObjectComponent::SetRootMeshAsset(USkeletalMesh* Mesh, const FVector& RelativeLocation,
+    const FRotator& RelativeRotation)
 {
     InitialMesh = Mesh;
-    if (USkeletalMeshComponent* Component = GetRootSkeletalMeshComponent())
-    {
-        Component->SetSkeletalMeshAsset(Mesh);
-    }
+    InitialMeshRelativeLocation = RelativeLocation;
+    InitialMeshRelativeRotation = RelativeRotation;
+    bHasInitialMeshSettings = true;
+    ApplyInitialMesh();   
 }
 
 void USideScrollerObjectComponent::BeginPlay()
@@ -86,5 +84,20 @@ void USideScrollerObjectComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
         State->UnregisterObject(GetOwner());
     }
     RegisteredGameState.Reset();
+    InitialMesh = nullptr;
+    bHasInitialMeshSettings = false;
     Super::EndPlay(EndPlayReason);
+}
+
+void USideScrollerObjectComponent::ApplyInitialMesh()
+{
+    if (!bHasInitialMeshSettings)
+    {
+        return;
+    }
+    if (USkeletalMeshComponent* Component = GetRootSkeletalMeshComponent())
+    {
+        Component->SetSkeletalMeshAsset(InitialMesh);
+        Component->SetRelativeLocationAndRotation(InitialMeshRelativeLocation, InitialMeshRelativeRotation);
+    }
 }

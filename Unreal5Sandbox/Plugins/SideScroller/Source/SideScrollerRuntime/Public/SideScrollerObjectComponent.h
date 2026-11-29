@@ -49,7 +49,8 @@ public:
     UFUNCTION(BlueprintPure, Category = "SideScroller|Object")
     USkeletalMeshComponent* GetRootSkeletalMeshComponent() const;
     
-    void SetRootMeshAsset(USkeletalMesh* Mesh);
+    void SetRootMeshAsset(USkeletalMesh* Mesh, const FVector& RelativeLocation = FVector::ZeroVector,
+        const FRotator& RelativeRotation = FRotator::ZeroRotator);
     
 protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SideScroller|Object")
@@ -73,4 +74,14 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<USkeletalMesh> InitialMesh;
+
+    UPROPERTY(Transient)
+    FVector InitialMeshRelativeLocation = FVector::ZeroVector;
+
+    UPROPERTY(Transient)
+    FRotator InitialMeshRelativeRotation = FRotator::ZeroRotator;
+
+    bool bHasInitialMeshSettings = false;
+
+    void ApplyInitialMesh();
 };
