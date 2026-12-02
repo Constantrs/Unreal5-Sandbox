@@ -260,7 +260,10 @@ void ASideScrollerGameMode::SpawnObjects()
                 return;
             }
         }
-        if (!Object->RegisterWithGameState()) { FailObjectLoading(TEXT("Object registration failed: verify GameState.")); return; }
+        if (!Object->RegisterWithGameState())
+        {
+            FailObjectLoading(TEXT("Object registration failed: verify GameState.")); return;
+        }
     }
     LoadState = ESideScrollerLoadState::Ready;
     GetWorldTimerManager().ClearTimer(LoadProgressTimer);
