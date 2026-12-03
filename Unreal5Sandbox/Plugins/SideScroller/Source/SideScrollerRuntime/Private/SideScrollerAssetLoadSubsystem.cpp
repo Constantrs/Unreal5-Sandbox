@@ -19,8 +19,19 @@ int32 USideScrollerAssetLoadSubsystem::LoadStageAssets(USideScrollerStageConfigA
     return Id;
 }
 
+int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config)
+{
+    const int32 Id = CreateBatch();
+    if (!Id) return 0;
+    Batches[Id].PendingConfig = Config;
+    Batches[Id].PendingConfig.AreaConfig = nullptr;
+    Batches[Id].bLoadCatalogsFromConfig = true;
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id] { BeginConfiguredLoad(Id); }));
+    return Id;
+}
+
 int32 USideScrollerAssetLoadSubsystem::LoadObjectAssets(USSDataAsset_EnemyCatalog* EnemyCatalog,
-    USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* SpawnTable)
+                                                        USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* SpawnTable)
 {
     const int32 Id = CreateBatch();
     if (!Id) return 0;
@@ -205,15 +216,21 @@ void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
         return;
     }
     Batch->Result.StageId = ResolvedId;
+    Batch->bLoadCatalogsFromConfig = true;
+    BeginConfiguredLoad(Id);
+}
+
+void USideScrollerAssetLoadSubsystem::BeginConfiguredLoad(int32 Id)
+{
+    FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
+    if (bShuttingDown || !Batch || Batch->State != ESideScrollerAssetLoadState::Queued) return;
+    if (Batch->PendingConfig.ObjectSpawnTable.IsNull()) { FailBatch(Id, TEXT("Object Spawn Table is not assigned.")); return; }
     Batch->State = ESideScrollerAssetLoadState::LoadingStageConfig;
     TArray<FSoftObjectPath> Paths;
     Paths.AddUnique(Batch->PendingConfig.ObjectSpawnTable.ToSoftObjectPath());
     Batch->ConfigHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(Paths,
         FStreamableDelegate::CreateWeakLambda(this, [this, Id] { OnConfigLoaded(Id); }));
-    if (!Batch->ConfigHandle)
-    {
-        FailBatch(Id, TEXT("Could not request stage catalog/spawn table."));
-    }
+    if (!Batch->ConfigHandle) FailBatch(Id, TEXT("Could not request stage catalog/spawn table."));
 }
 
 void USideScrollerAssetLoadSubsystem::OnConfigLoaded(int32 Id)

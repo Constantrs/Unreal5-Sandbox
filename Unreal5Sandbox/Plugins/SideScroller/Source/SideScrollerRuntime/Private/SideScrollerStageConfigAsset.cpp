@@ -63,7 +63,7 @@ bool USideScrollerStageConfigAsset::ResolveStage(FName RequestedId, const FStrin
     }
     else
     {
-        if (Config->ObjectSpawnTable.IsNull())
+        if (!Config->AreaConfig && Config->ObjectSpawnTable.IsNull())
         {
             OutError = FString::Printf(TEXT("StageId %s needs an Object Spawn Table soft reference."), *OutId.ToString());
             return false;

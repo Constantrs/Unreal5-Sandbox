@@ -100,9 +100,19 @@ private:
     UFUNCTION()
     void HandleAssetsCancelled(int32 RequestId);
     
+    UFUNCTION()
+    void HandleAreaActivated(int32 AreaIndex);
+
+    UFUNCTION()
+    void HandleAreaFailed(int32 AreaIndex, const FString& Reason);
+
+    UFUNCTION()
+    void HandleAreaStreamingStopped();
+    
     FTimerHandle LoadProgressTimer;
     int32 AssetLoadRequestId = 0;
     bool bEndingPlay = false;
+    bool bUsingAreaStreaming = false;
     ESideScrollerLoadState LoadState = ESideScrollerLoadState::Uninitialized;
     FString ObjectLoadError;
     FString StageOptionError;

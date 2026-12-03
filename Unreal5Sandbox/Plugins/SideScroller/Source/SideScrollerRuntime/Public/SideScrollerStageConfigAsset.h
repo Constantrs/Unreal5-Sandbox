@@ -7,6 +7,7 @@
 class UDataTable;
 class USSDataAsset_EnemyCatalog;
 class USSDataAsset_TriggerCatalog;
+class USideScrollerAreaConfigDataAsset;
 
 USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
@@ -22,6 +23,10 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
 
+	/** Optional small area graph. When assigned, per-area tables replace the stage spawn table. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<USideScrollerAreaConfigDataAsset> AreaConfig;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<UDataTable> ObjectSpawnTable;
 	

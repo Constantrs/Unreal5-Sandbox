@@ -41,11 +41,11 @@ bool ULoadingScreenSubsystem::StartLoading(APlayerController* PlayerController)
     }
 
     // A repeated start replaces the previous simulation instead of stacking widgets/timers.
-    CancelDebugLoading();
+    CancelLoading();
     LoadingWidget = CreateWidget<ULoadingWidget>(PlayerController, LoadingWidgetClass);
     if (!LoadingWidget || !LoadingWidget->AddToPlayerScreen(1000))
     {
-        CancelDebugLoading();
+       CancelLoading();
         UE_LOG(LogSideScrollerLoading, Warning, TEXT("Could not add LoadingWidget to the local player's viewport."));
         return false;
     }
@@ -78,12 +78,29 @@ void ULoadingScreenSubsystem::CompleteLoading()
     UpdateLoading();
 }
 
+void ULoadingScreenSubsystem::CancelLoading()
+{
+    bDebugSimulation = false;
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(UpdateTimer);
+    }
+    if (LoadingWidget)
+    {
+        LoadingWidget->RemoveFromParent();
+    }
+    LoadingWidget = nullptr;
+    OwningController.Reset();
+    Phase = EDebugLoadingPhase::Idle;
+    Progress = 0.0f;
+}
+
 void ULoadingScreenSubsystem::UpdateLoading()
 {
     UWorld* World = GetWorld();
     if (!World || !IsValid(LoadingWidget) || !OwningController.IsValid())
     {
-        CancelDebugLoading();
+        CancelLoading();
         return;
     }
     const double Now = World->GetTimeSeconds();
@@ -115,26 +132,15 @@ void ULoadingScreenSubsystem::FinishLoading()
     OnLoadingFinished.Broadcast();
 }
 
-void ULoadingScreenSubsystem::CancelDebugLoading()
-{
-    bDebugSimulation = false;
-    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(UpdateTimer);
-    if (LoadingWidget) LoadingWidget->RemoveFromParent();
-    LoadingWidget = nullptr;
-    OwningController.Reset();
-    Phase = EDebugLoadingPhase::Idle;
-    Progress = 0.0f;
-}
-
 void ULoadingScreenSubsystem::OnWorldEndPlay(UWorld& InWorld)
 {
-    CancelDebugLoading();
+   CancelLoading();
     Super::OnWorldEndPlay(InWorld);
 }
 
 void ULoadingScreenSubsystem::Deinitialize()
 {
-    CancelDebugLoading();
+    CancelLoading();
     OnLoadingFinished.Clear();
     Super::Deinitialize();
 }

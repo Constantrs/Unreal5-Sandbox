@@ -40,10 +40,10 @@ public:
 
     UFUNCTION(BlueprintCallable, Category = "Loading")
     void CompleteLoading();
-    
+
     /** Removes UI and clears timers without reporting successful completion. */
     UFUNCTION(BlueprintCallable, Category = "Loading")
-    void CancelDebugLoading();
+    void CancelLoading();
 
     UFUNCTION(BlueprintPure, Category = "Loading")
     bool IsLoading() const { return Phase != EDebugLoadingPhase::Idle; }

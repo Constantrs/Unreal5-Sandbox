@@ -114,6 +114,7 @@ struct FSideScrollerAssetLoadBatch
 
 	bool bEnemiesReady = false;
 	bool bTriggersReady = false;
+	bool bLoadCatalogsFromConfig = false;
 	TSet<int32> EnemyIds;
 	TSet<int32> TriggerIds;
 };
@@ -132,6 +133,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
     int32 LoadStageAssets(USideScrollerStageConfigAsset* Configs, FName StageId);
 
+	/** Loads table/catalog soft references from a configuration; does not load its map or area graph. */
+	int32 LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config);
+	
 	/** Optional entry point when small catalogs/table resources are already loaded. */
 	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
 	int32 LoadObjectAssets(USSDataAsset_EnemyCatalog* EnemyCatalog, USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* SpawnTable);
@@ -178,6 +182,7 @@ private:
 	void FailBatch(int32 Id, const FString& Reason);
 	
 	void BeginStageLoad(int32 Id);
+	void BeginConfiguredLoad(int32 Id);
 	void OnConfigLoaded(int32 Id);
 	
 	void BeginObjectLoad(int32 Id);
