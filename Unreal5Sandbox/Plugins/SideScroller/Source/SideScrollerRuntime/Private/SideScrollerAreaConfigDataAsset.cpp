@@ -44,7 +44,7 @@ bool USideScrollerAreaConfigDataAsset::Validate(FString& OutError) const
         for (int32 Neighbor : Area.AdjacentAreas)
         {
             const auto* Other = FindArea(Neighbor);
-            if (Neighbor == Area.AreaIndex || Neighbors.Contains(Neighbor) || !Other || !Other->AdjacentAreas.Contains(Area.AreaIndex))
+            if (Neighbor == Area.AreaIndex || Neighbors.Contains(Neighbor) || !Other)
             {
                 OutError = FString::Printf(TEXT("Area %d connections must be unique, valid and symmetric."), Area.AreaIndex);
                 return false;

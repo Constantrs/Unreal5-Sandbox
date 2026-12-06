@@ -12,5 +12,8 @@ void ASideScrollerAreaTransTrigger::HandleOverlap(AActor* OverlappedActor, AActo
 {
 	const APawn* Pawn = Cast<APawn>(OtherActor);
 	if (!Pawn || !Pawn->IsPlayerControlled() || !HasAuthority()) return;
-	if (auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>()) Areas->RequestEnterArea(TargetAreaIndex);
+	if (auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>())
+	{
+		Areas->RequestEnterArea(TargetAreaIndex);
+	}
 }
