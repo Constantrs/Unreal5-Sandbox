@@ -27,10 +27,6 @@ class SIDESCROLLERRUNTIME_API ULoadingScreenSubsystem : public UWorldSubsystem
 public:
     ULoadingScreenSubsystem();
 
-    /** Starts or restarts the simulation. Null selects the first local Controller in this World. */
-    UFUNCTION(BlueprintCallable, Category = "Loading")
-    bool StartDebugLoading(APlayerController* PlayerController = nullptr);
-
     /** External work controls progress and completion; never auto-finishes at 100%. */
     UFUNCTION(BlueprintCallable, Category = "Loading")
     bool StartLoading(APlayerController* PlayerController = nullptr);
@@ -56,10 +52,6 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Loading")
     ULoadingWidget* GetLoadingWidget() const { return LoadingWidget.Get(); }
-
-    /** Simulation duration in game-time seconds. Zero completes immediately and starts the fade. */
-    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category = "Loading|Debug", meta = (ClampMin = "0.0", Units = "s"))
-    float DebugLoadTime = 2.0f;
 
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category = "Loading", meta = (ClampMin = "0.0", Units = "s"))
     float FadeOutTime = 0.4f;
@@ -88,11 +80,8 @@ private:
     TWeakObjectPtr<APlayerController> OwningController;
 
     FTimerHandle UpdateTimer;
-    bool bDebugSimulation = false;
     EDebugLoadingPhase Phase = EDebugLoadingPhase::Idle;
     float Progress = 0.0f;
-    float ActiveLoadTime = 0.0f;
     float ActiveFadeTime = 0.0f;
-    double LoadStartedAt = 0.0;
     double FadeStartedAt = 0.0;
 };

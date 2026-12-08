@@ -218,15 +218,12 @@ void ASideScrollerGameMode::TryStartLoading()
         }
         
         ULoadingScreenSubsystem* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>();
-        if (!Loading || !(bUseDebugLoading ? Loading->StartDebugLoading(PC) : Loading->StartLoading(PC)))
+        if (!Loading || !Loading->StartLoading(PC))
         {
             FailObjectLoading(TEXT("Cannot create the loading screen."));
             return;
         }
-        if (!bUseDebugLoading)
-        {
-            StartStageConfigLoading();
-        }
+        StartStageConfigLoading();
         return;
     }
 }
@@ -371,7 +368,6 @@ void ASideScrollerGameMode::ClearAssetRequest()
     if (USideScrollerAssetLoadSubsystem* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>()) Loader->ReleaseBatch(Id);
     EnemyRefAssets.Reset();
     TriggerRefAssets.Reset();
-    ObjectSpawnTable.Reset();
 }
 
 void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
@@ -391,7 +387,6 @@ void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
     StageId = SpawnData.StageId.IsNone() ? StageId : SpawnData.StageId;
     EnemyRefAssets = SpawnData.EnemyAssets;
     TriggerRefAssets = SpawnData.TriggerAssets;
-    ObjectSpawnTable = SpawnData.ObjectSpawnTable;
     SpawnObjects();
 }
 

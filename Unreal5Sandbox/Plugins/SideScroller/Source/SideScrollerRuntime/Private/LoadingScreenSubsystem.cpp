@@ -16,14 +16,6 @@ bool ULoadingScreenSubsystem::DoesSupportWorldType(const EWorldType::Type WorldT
     return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
-bool ULoadingScreenSubsystem::StartDebugLoading(APlayerController* PlayerController)
-{
-    if (!FMath::IsFinite(DebugLoadTime) || DebugLoadTime < 0.0f || !StartLoading(PlayerController)) return false;
-    bDebugSimulation = true;
-    UpdateLoading();
-    return true;
-}
-
 bool ULoadingScreenSubsystem::StartLoading(APlayerController* PlayerController)
 {
     UWorld* World = GetWorld();
@@ -40,7 +32,7 @@ bool ULoadingScreenSubsystem::StartLoading(APlayerController* PlayerController)
         return false;
     }
 
-    // A repeated start replaces the previous simulation instead of stacking widgets/timers.
+    // A repeated start replaces the previous screen instead of stacking widgets/timers.
     CancelLoading();
     LoadingWidget = CreateWidget<ULoadingWidget>(PlayerController, LoadingWidgetClass);
     if (!LoadingWidget || !LoadingWidget->AddToPlayerScreen(1000))
@@ -51,11 +43,9 @@ bool ULoadingScreenSubsystem::StartLoading(APlayerController* PlayerController)
     }
 
     OwningController = PlayerController;
-    ActiveLoadTime = DebugLoadTime;
     ActiveFadeTime = FadeOutTime;
     Progress = 0.0f;
     Phase = EDebugLoadingPhase::Loading;
-    LoadStartedAt = World->GetTimeSeconds();
     LoadingWidget->SetProgress(0.0f);
     LoadingWidget->SetRenderOpacity(1.0f);
     World->GetTimerManager().SetTimer(UpdateTimer, this, &ULoadingScreenSubsystem::UpdateLoading, 1.0f / 60.0f, true);
@@ -80,7 +70,6 @@ void ULoadingScreenSubsystem::CompleteLoading()
 
 void ULoadingScreenSubsystem::CancelLoading()
 {
-    bDebugSimulation = false;
     if (UWorld* World = GetWorld())
     {
         World->GetTimerManager().ClearTimer(UpdateTimer);
@@ -104,19 +93,14 @@ void ULoadingScreenSubsystem::UpdateLoading()
         return;
     }
     const double Now = World->GetTimeSeconds();
-    if (Phase == EDebugLoadingPhase::Loading && bDebugSimulation)
-    {
-        Progress = ActiveLoadTime <= 0.0f ? 1.0f : FMath::Clamp(static_cast<float>((Now - LoadStartedAt) / ActiveLoadTime), 0.0f, 1.0f);
-        LoadingWidget->SetProgress(Progress);
-        if (Progress < 1.0f) return;
-        Phase = EDebugLoadingPhase::FadingOut;
-        FadeStartedAt = Now;
-    }
     if (Phase == EDebugLoadingPhase::FadingOut)
     {
         const float FadeAlpha = ActiveFadeTime <= 0.0f ? 1.0f : FMath::Clamp(static_cast<float>((Now - FadeStartedAt) / ActiveFadeTime), 0.0f, 1.0f);
         LoadingWidget->SetRenderOpacity(1.0f - FadeAlpha);
-        if (FadeAlpha >= 1.0f) FinishLoading();
+        if (FadeAlpha >= 1.0f)
+        {
+            FinishLoading();
+        }
     }
 }
 
@@ -128,7 +112,7 @@ void ULoadingScreenSubsystem::FinishLoading()
     OwningController.Reset();
     Phase = EDebugLoadingPhase::Idle;
     Progress = 1.0f;
-    // Clear state first so subscribers may safely start another simulation.
+    // Clear state first so subscribers may safely start another loading screen.
     OnLoadingFinished.Broadcast();
 }
 

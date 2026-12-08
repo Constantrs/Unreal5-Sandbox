@@ -59,16 +59,9 @@ protected:
 
     UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Stage|Reference")
     TWeakObjectPtr<USSDataAsset_TriggerCatalog> TriggerRefAssets;
-
-    UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Stage|Objects")
-    TWeakObjectPtr<UDataTable> ObjectSpawnTable;
     
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     TArray<FSideScrollerObjectInfo> ObjectInfos;
-
-    /** Optional legacy UI simulation; skips all enemy loading/spawning. */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "SideScroller|Debug")
-    bool bUseDebugLoading = false;
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     FName StageId;
