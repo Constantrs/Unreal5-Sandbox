@@ -2,6 +2,8 @@
 
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "SideScrollerGameState.h"
 
@@ -16,7 +18,8 @@ void USideScrollerAreaLoadSubsystem::Initialize(FSubsystemCollectionBase& Collec
     Collection.InitializeDependency<USideScrollerAssetLoadSubsystem>();
 }
 
-bool USideScrollerAreaLoadSubsystem::StartStreaming(USideScrollerAreaConfigDataAsset* Config, FString& OutError)
+bool USideScrollerAreaLoadSubsystem::StartStreaming(USideScrollerAreaConfigDataAsset* Config,
+    const FSideScrollerStageConfig& Stage, FString& OutError)
 {
     OutError.Reset();
     if (bRunning || bUpdating || bEndingPlay || !Config || !GetWorld() || !GetWorld()->GetGameState<ASideScrollerGameState>())
@@ -41,11 +44,20 @@ bool USideScrollerAreaLoadSubsystem::StartStreaming(USideScrollerAreaConfigDataA
         Runtime.Streaming = Streaming;
     }
     Configuration = Config;
+    SharedStageConfig = Stage;
+    const int32 Version = ++SessionVersion;
+    bSpawnIndexReady = Stage.ObjectSpawnTable.IsNull();
     Areas = MoveTemp(NewAreas);
     bRunning = true;
     bStopRequested = false;
     PendingAreaIndex = Config->InitialAreaIndex;
     SetCurrentArea(INDEX_NONE);
+    if (!bSpawnIndexReady)
+    {
+        StageTableHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(Stage.ObjectSpawnTable.ToSoftObjectPath(),
+            FStreamableDelegate::CreateWeakLambda(this, [this, Version] { BuildSpawnIndex(Version); }));
+        if (!StageTableHandle) { OutError = TEXT("Cannot request the shared stage spawn table."); StopStreaming(); return false; }
+    }
     GetWorld()->GetTimerManager().SetTimer(UpdateTimer, this, &USideScrollerAreaLoadSubsystem::UpdateStreaming, 0.05f, true);
     return true;
 }
@@ -68,13 +80,10 @@ void USideScrollerAreaLoadSubsystem::BeginAreaLoad(FSideScrollerAreaRuntime& Are
     Area.Streaming->bShouldBlockOnLoad = false;
     Area.Streaming->SetShouldBeVisible(false);
     Area.Streaming->SetShouldBeLoaded(true);
-    if (!Area.Config.ObjectSpawnTable.IsNull())
+    const auto* Entries = SpawnIndex.Find(Area.Config.AreaIndex);
+    if (Entries && !Entries->Rows.IsEmpty())
     {
-        FSideScrollerStageConfig Config;
-        Config.EnemyAssets = Area.Config.EnemyAssets;
-        Config.TriggerAssets = Area.Config.TriggerAssets;
-        Config.ObjectSpawnTable = Area.Config.ObjectSpawnTable;
-        Area.AssetRequestId = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>()->LoadConfiguredObjectAssets(Config);
+        Area.AssetRequestId = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>()->LoadAreaObjectAssets(SharedStageConfig, Entries->Rows);
         if (!Area.AssetRequestId)
         {
             FailArea(Area, TEXT("Could not request area object resources."));
@@ -188,8 +197,15 @@ void USideScrollerAreaLoadSubsystem::UpdateStreaming()
                 StreamState == ELevelStreamingState::FailedToLoad) FinishAreaUnload(Area);
             continue;
         }
-        if (Area.State == ESideScrollerAreaState::Unloaded || Area.State == ESideScrollerAreaState::Failed) continue;
-        if (StreamState == ELevelStreamingState::FailedToLoad) { FailArea(Area, TEXT("Sublevel failed to load.")); continue; }
+        if (Area.State == ESideScrollerAreaState::Unloaded || Area.State == ESideScrollerAreaState::Failed)
+        {
+            continue;
+        }
+        
+        if (StreamState == ELevelStreamingState::FailedToLoad)
+        {
+            FailArea(Area, TEXT("Sublevel failed to load.")); continue;
+        }
         const auto AssetState = Area.AssetRequestId ? (Loader ? Loader->GetLoadState(Area.AssetRequestId) : ESideScrollerAssetLoadState::Unknown)
             : ESideScrollerAssetLoadState::Ready;
         if (AssetState == ESideScrollerAssetLoadState::Failed || AssetState == ESideScrollerAssetLoadState::Cancelled ||
@@ -230,11 +246,57 @@ void USideScrollerAreaLoadSubsystem::UpdateStreaming()
             OnCurrentAreaChanged.Broadcast(Pair.Key);
         }
         if ((Area.State == ESideScrollerAreaState::Loading || Area.State == ESideScrollerAreaState::Activating) &&
-            Now - Area.StartedAt > Configuration->LoadTimeout) FailArea(Area, TEXT("Area loading/activation timed out."));
-        if (bStopRequested) break;
+            Now - Area.StartedAt > Configuration->LoadTimeout)
+        {
+            FailArea(Area, TEXT("Area loading/activation timed out."));
+        }
+        if (bStopRequested)
+        {
+            break;
+        }
     }
     bUpdating = false;
-    if (bStopRequested) StopStreaming();
+    if (bStopRequested)
+    {
+        StopStreaming();
+    }
+}
+
+void USideScrollerAreaLoadSubsystem::BuildSpawnIndex(int32 Version)
+{
+    if (!bRunning || bEndingPlay || Version != SessionVersion)
+    {
+        return;
+    }
+    StageSpawnTable = SharedStageConfig.ObjectSpawnTable.Get();
+    auto Fail = [this](const FString& Reason)
+    {
+        bUpdating = true;
+        FailArea(Areas[Configuration->InitialAreaIndex], Reason);
+        bUpdating = false;
+        StopStreaming();
+    };
+    if (!StageSpawnTable || StageSpawnTable->GetRowStruct() != FSideScrollerObjectSpawnRow::StaticStruct())
+    {
+        Fail(TEXT("Shared ObjectSpawnTable must use SideScrollerObjectSpawnRow."));
+        return;
+    }
+    auto Names = StageSpawnTable->GetRowNames(); Names.Sort(FNameLexicalLess());
+    for (const FName Name : Names)
+    {
+        const auto* Row = StageSpawnTable->FindRow<FSideScrollerObjectSpawnRow>(Name, TEXT("Stage area index"));
+        if (!Row || (Row->ObjectInfo.Category != ESideScrollerCategory::EM && Row->ObjectInfo.Category != ESideScrollerCategory::GMK && Row->ObjectInfo.Category != ESideScrollerCategory::TGR))
+        {
+            continue;
+        }
+        if (!Areas.Contains(Row->ObjectParam.AreaIndex) || !Row->Transform.IsValid())
+        {
+            Fail(FString::Printf(TEXT("Spawn row %s has an unknown AreaIndex or invalid Transform."), *Name.ToString()));
+            return;
+        }
+        SpawnIndex.FindOrAdd(Row->ObjectParam.AreaIndex).Rows.Add(*Row);
+    }
+    bSpawnIndexReady = true;
 }
 
 ESideScrollerAreaState USideScrollerAreaLoadSubsystem::GetAreaState(int32 Id) const
@@ -257,8 +319,18 @@ int32 USideScrollerAreaLoadSubsystem::GetAreaAssetRequestId(int32 Id) const
 
 float USideScrollerAreaLoadSubsystem::GetInitialLoadProgress() const
 {
-    if (!bRunning || !Configuration) return 0;
-    if (CurrentAreaIndex != INDEX_NONE) return 1;
+    if (!bRunning || !Configuration)
+    {
+        return 0;
+    }
+    if (CurrentAreaIndex != INDEX_NONE)
+    {
+        return 1;
+    }
+    if (!bSpawnIndexReady)
+    {
+        return StageTableHandle ? 0.1f * StageTableHandle->GetProgress() : 0;
+    }
     const auto* Area = Areas.Find(Configuration->InitialAreaIndex);
     if (!Area) return 0;
     const auto* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>();
@@ -283,6 +355,13 @@ void USideScrollerAreaLoadSubsystem::StopStreaming()
         }
         SetCurrentArea(INDEX_NONE);
     }
+    ++SessionVersion;
+    if (StageTableHandle)
+    {
+        if (!StageTableHandle->HasLoadCompleted()) StageTableHandle->CancelHandle(); else StageTableHandle->ReleaseHandle();
+        StageTableHandle.Reset();
+    }
+    StageSpawnTable = nullptr; SpawnIndex.Reset(); SharedStageConfig = {}; bSpawnIndexReady = false;
     Areas.Reset();
     Configuration = nullptr;
     SpawningAssets = {};

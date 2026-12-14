@@ -2,17 +2,17 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
-#include "SideScrollerCharaDataAsset.h"
+#include "SideScrollerMeshDataAsset.h"
 #include "SSDataAsset_EnemyCatalog.h"
+#include "SSDataAsset_GimmickCatalog.h"
 #include "SSDataAsset_TriggerCatalog.h"
 #include "SideScrollerObjectSpawnTable.h"
 #include "SideScrollerStageConfigAsset.h"
 #include "SideScrollerAssetLoadSubsystem.generated.h"
 
 struct FStreamableHandle;
-class USkeletalMesh;
-class USSDataAsset_CharaAsset;
 class USSPrimaryDataAsset_Enemy;
+class USSPrimaryDataAsset_Gimmick;
 class USSPrimaryDataAsset_Trigger;
 
 UENUM(BlueprintType)
@@ -34,7 +34,7 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedEnemy
 	GENERATED_BODY()
 	
 	UPROPERTY(Transient, BlueprintReadOnly)
-	FSideScrollerEnemyAssetInfo AssetInfo;
+	FSideScrollerEnemyAssetInfo Info;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<UClass> Class;
@@ -47,12 +47,27 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedEnemy
 };
 
 USTRUCT(BlueprintType)
+struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedGimmick
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(Transient, BlueprintReadOnly)
+	FSideScrollerGimmickAssetInfo Info;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	TObjectPtr<UClass> Class;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	TObjectPtr<USSPrimaryDataAsset_Gimmick> Definition;
+};
+
+USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedTrigger
 {
 	GENERATED_BODY()
 	
 	UPROPERTY(Transient, BlueprintReadOnly)
-	FSideScrollerTriggerAssetInfo AssetInfo;
+	FSideScrollerTriggerAssetInfo Info;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<UClass> Class;
@@ -72,6 +87,9 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageLoadResult
 	TObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
+	TObjectPtr<USSDataAsset_GimmickCatalog> GimmickAssets;
+	
+	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
@@ -82,6 +100,9 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageLoadResult
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TMap<int32, FSideScrollerLoadedEnemy> Enemies;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	TMap<int32, FSideScrollerLoadedGimmick> Gimmicks;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TMap<int32, FSideScrollerLoadedTrigger> Triggers;
@@ -106,16 +127,23 @@ struct FSideScrollerAssetLoadBatch
 	TSharedPtr<FStreamableHandle> ConfigHandle;
 	TSharedPtr<FStreamableHandle> CatalogsHandle;
 	TSharedPtr<FStreamableHandle> EnemyHandle;
+	TSharedPtr<FStreamableHandle> GimmickHandle;
 	TSharedPtr<FStreamableHandle> TriggerHandle;
 
 	TArray<FPrimaryAssetId> EnemyPrimaryIds;
+	TArray<FPrimaryAssetId> GimmickPrimaryIds;
 	TArray<FPrimaryAssetId> TriggerPrimaryIds;
-	TArray<FPrimaryAssetId>OwnedPrimaryIds;
+	TArray<FPrimaryAssetId> OwnedPrimaryIds;
 
 	bool bEnemiesReady = false;
 	bool bTriggersReady = false;
+	bool bGimmicksReady = false;
+	bool bRowsProvided = false;
 	bool bLoadCatalogsFromConfig = false;
+	// Undefined means all supported categories (stage/area request).
+	ESideScrollerCategory RequestedCategory = ESideScrollerCategory::Undefined;
 	TSet<int32> EnemyIds;
+	TSet<int32> GimmickIds;
 	TSet<int32> TriggerIds;
 };
 
@@ -138,8 +166,18 @@ public:
 	
 	/** Optional entry point when small catalogs/table resources are already loaded. */
 	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
-	int32 LoadObjectAssets(USSDataAsset_EnemyCatalog* EnemyCatalog, USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* SpawnTable);
+	int32 LoadAreaObjectAssets(const FSideScrollerStageConfig& Config, const TArray<FSideScrollerObjectSpawnRow>& Rows);
 
+	/** Category requests only read matching rows. Each returns an independent batch ID. */
+	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
+	int32 LoadEnemyObjectAssets(USSDataAsset_EnemyCatalog* EnemyCatalog, UDataTable* SpawnTable);
+
+	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
+	int32 LoadGimmickObjectAssets(USSDataAsset_GimmickCatalog* GimmickCatalog, UDataTable* SpawnTable);
+	
+	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
+	int32 LoadTriggerObjectAssets(USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* SpawnTable);
+	
     UFUNCTION(BlueprintPure, Category = "SideScroller|Assets")
     ESideScrollerAssetLoadState GetLoadState(int32 RequestId) const;
 
@@ -189,8 +227,8 @@ private:
 	void OnCatalogsLoaded(int32 Id);
 	
 	void BeginDefinitionsLoad(int32 Id);
-	void RequestPrimaryGroup(int32 Id, bool bEnemyGroup);
-	void OnPrimaryGroupLoaded(int32 Id, bool bEnemyGroup);
+	void RequestPrimaryGroup(int32 Id, ESideScrollerCategory Group);
+	void OnPrimaryGroupLoaded(int32 Id, ESideScrollerCategory Group);
 	void TryCompletePrimaryGroups(int32 Id);
 	
     void ShutdownBatches();

@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "SideScrollerCharaDataAsset.h"
+#include "SideScrollerMeshDataAsset.h"
 #include "SSPrimaryDataAsset_Enemy.generated.h"
 
 class USSDataAsset_CharaAsset;

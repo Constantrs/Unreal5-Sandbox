@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "SideScrollerGameState.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "SideScrollerMeshControlComponent.h"
 
 USideScrollerObjectComponent::USideScrollerObjectComponent()
 {
@@ -45,30 +47,20 @@ bool USideScrollerObjectComponent::RegisterWithGameState()
     return true;
 }
 
-void USideScrollerObjectComponent::SetRootSkeletalMeshComponent(USkeletalMeshComponent* Component)
-{
-    if (Component && (!IsValid(Component) || Component->GetOwner() != GetOwner()))
-    {
-        return;
-    }
-    
-    RootSkeletalMeshComponent = Component;
-    ApplyInitialMesh();
-}
-
-USkeletalMeshComponent* USideScrollerObjectComponent::GetRootSkeletalMeshComponent() const
-{
-    return IsValid(RootSkeletalMeshComponent) ? RootSkeletalMeshComponent.Get() : nullptr;
-}
-
-void USideScrollerObjectComponent::SetRootMeshAsset(USkeletalMesh* Mesh, const FVector& RelativeLocation,
+void USideScrollerObjectComponent::SetRootMeshAsset(USkeletalMesh* Mesh, const FName& Name, const FVector& RelativeLocation,
     const FRotator& RelativeRotation)
 {
-    InitialMesh = Mesh;
-    InitialMeshRelativeLocation = RelativeLocation;
-    InitialMeshRelativeRotation = RelativeRotation;
-    bHasInitialMeshSettings = true;
-    ApplyInitialMesh();   
+    if (auto* Meshes = GetOwner()->FindComponentByClass<USideScrollerMeshControlComponent>())
+    {
+        FSideScrollerMeshData Data;
+        auto& Entry = Data.SkeletalMeshes.AddDefaulted_GetRef();
+        Entry.AssetName = Name;
+        Entry.MeshAsset = Mesh;
+        Data.RelativeLocation = RelativeLocation;
+        Data.RelativeRotation = RelativeRotation;
+        FString Error;
+        Meshes->SetMeshData(Data, Error);
+    }
 }
 
 void USideScrollerObjectComponent::BeginPlay()
@@ -84,20 +76,5 @@ void USideScrollerObjectComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
         State->UnregisterObject(GetOwner());
     }
     RegisteredGameState.Reset();
-    InitialMesh = nullptr;
-    bHasInitialMeshSettings = false;
     Super::EndPlay(EndPlayReason);
-}
-
-void USideScrollerObjectComponent::ApplyInitialMesh()
-{
-    if (!bHasInitialMeshSettings)
-    {
-        return;
-    }
-    if (USkeletalMeshComponent* Component = GetRootSkeletalMeshComponent())
-    {
-        Component->SetSkeletalMeshAsset(InitialMesh);
-        Component->SetRelativeLocationAndRotation(InitialMeshRelativeLocation, InitialMeshRelativeRotation);
-    }
 }

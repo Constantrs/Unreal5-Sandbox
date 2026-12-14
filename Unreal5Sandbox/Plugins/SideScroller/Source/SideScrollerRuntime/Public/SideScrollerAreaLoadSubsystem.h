@@ -39,6 +39,14 @@ struct FSideScrollerAreaRuntime
 	FString Error;
 };
 
+USTRUCT()
+struct FSideScrollerAreaSpawnList
+{
+	GENERATED_BODY()
+	UPROPERTY(Transient) TArray<FSideScrollerObjectSpawnRow> Rows;
+};
+
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSideScrollerAreaEvent, int32, AreaIndex);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSideScrollerAreaFailedEvent, int32, AreaIndex, const FString&, Reason);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSideScrollerAreaStoppedEvent);
@@ -53,7 +61,7 @@ class SIDESCROLLERRUNTIME_API USideScrollerAreaLoadSubsystem : public UWorldSubs
 public:
     /** All maps must already be configured as initially unloaded Blueprint sublevels. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Areas")
-    bool StartStreaming(USideScrollerAreaConfigDataAsset* Config, FString& OutError);
+    bool StartStreaming(USideScrollerAreaConfigDataAsset* Config, const FSideScrollerStageConfig& Stage, FString& OutError);
 
     /** Request before crossing the boundary; current area changes only after activation succeeds. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Areas")
@@ -100,6 +108,7 @@ protected:
     virtual bool DoesSupportWorldType(EWorldType::Type Type) const override;
 private:
     void UpdateStreaming();
+	void BuildSpawnIndex(int32 Version);
     void BeginAreaLoad(FSideScrollerAreaRuntime& Area);
     void BeginAreaUnload(FSideScrollerAreaRuntime& Area);
     void FinishAreaUnload(FSideScrollerAreaRuntime& Area);
@@ -116,6 +125,20 @@ private:
 	// Temporary GC-visible result while Blueprint construction / BeginPlay executes.
     UPROPERTY(Transient)
 	FSideScrollerStageLoadResult SpawningAssets;
+
+	UPROPERTY(Transient)
+	FSideScrollerStageConfig SharedStageConfig;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> StageSpawnTable;
+
+	UPROPERTY(Transient)
+	TMap<int32, FSideScrollerAreaSpawnList> SpawnIndex;
+
+	TSharedPtr<FStreamableHandle> StageTableHandle;
+	bool bSpawnIndexReady = false;
+	int32 SessionVersion = 0;
+	
     FTimerHandle UpdateTimer;
     int32 CurrentAreaIndex = INDEX_NONE;
     int32 PendingAreaIndex = INDEX_NONE;

@@ -5,6 +5,7 @@
 #include "SideScrollerObject.h"
 #include "SideScrollerCharacter.generated.h"
 
+class USideScrollerMeshControlComponent;
 class USideScrollerObjectComponent;
 
 /** Uses ACharacter's existing capsule, skeletal mesh and movement components. */
@@ -18,13 +19,16 @@ public:
 
     virtual ESideScrollerCategory GetCategory_Implementation() const override;
     virtual USideScrollerObjectComponent* GetObjectComponent_Implementation() const override;
+    virtual USideScrollerMeshControlComponent* GetSideScrollerMeshControlComponent_Implementation() const override;
     virtual ESideScrollerHorizontalDirection GetHorizontalDirection_Implementation() const override;
     virtual float GetHorizontalDirectionValue_Implementation() const override;
-    virtual void SetRootSkeletalMeshComponent_Implementation(USkeletalMeshComponent* Component) override;
-    virtual USkeletalMeshComponent* GetRootSkeletalMeshComponent_Implementation() const override;
-    virtual void PostInitializeComponents() override;
+
+    virtual UMeshComponent* GetRootMeshComponent_Implementation() const override;
 
 protected:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SideScroller|Components")
+    TObjectPtr<USideScrollerMeshControlComponent> MeshControlComponent;
+    
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SideScroller|Components")
     TObjectPtr<USideScrollerObjectComponent> ObjectComponent;
 };

@@ -42,14 +42,8 @@ public:
     /** Allows explicit retry if a custom flow creates GameState after this component. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Object")
     bool RegisterWithGameState();
-
-    UFUNCTION(BlueprintCallable, Category = "SideScroller|Object")
-    void SetRootSkeletalMeshComponent(USkeletalMeshComponent* Component);
-
-    UFUNCTION(BlueprintPure, Category = "SideScroller|Object")
-    USkeletalMeshComponent* GetRootSkeletalMeshComponent() const;
     
-    void SetRootMeshAsset(USkeletalMesh* Mesh, const FVector& RelativeLocation = FVector::ZeroVector,
+    void SetRootMeshAsset(USkeletalMesh* Mesh, const FName& Name, const FVector& RelativeLocation = FVector::ZeroVector,
         const FRotator& RelativeRotation = FRotator::ZeroRotator);
     
 protected:
@@ -68,20 +62,4 @@ protected:
 private:
     UPROPERTY(Transient)
     TWeakObjectPtr<ASideScrollerGameState> RegisteredGameState;
-
-    UPROPERTY(Transient)
-    TObjectPtr<USkeletalMeshComponent> RootSkeletalMeshComponent;
-
-    UPROPERTY(Transient)
-    TObjectPtr<USkeletalMesh> InitialMesh;
-
-    UPROPERTY(Transient)
-    FVector InitialMeshRelativeLocation = FVector::ZeroVector;
-
-    UPROPERTY(Transient)
-    FRotator InitialMeshRelativeRotation = FRotator::ZeroRotator;
-
-    bool bHasInitialMeshSettings = false;
-
-    void ApplyInitialMesh();
 };

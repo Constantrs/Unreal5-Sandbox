@@ -22,6 +22,11 @@ USideScrollerObjectComponent* ASideScrollerTriggerBox::GetObjectComponent_Implem
 	return ObjectComponent;
 }
 
+USideScrollerMeshControlComponent* ASideScrollerTriggerBox::GetSideScrollerMeshControlComponent_Implementation() const
+{
+	return nullptr;
+}
+
 ESideScrollerHorizontalDirection ASideScrollerTriggerBox::GetHorizontalDirection_Implementation() const
 {
 	return ObjectComponent->GetHorizontalDirection();
@@ -32,14 +37,9 @@ float ASideScrollerTriggerBox::GetHorizontalDirectionValue_Implementation() cons
 	return ObjectComponent->GetHorizontalDirectionValue();
 }
 
-void ASideScrollerTriggerBox::SetRootSkeletalMeshComponent_Implementation(USkeletalMeshComponent* Component)
+UMeshComponent* ASideScrollerTriggerBox::GetRootMeshComponent_Implementation() const
 {
-	ObjectComponent->SetRootSkeletalMeshComponent(Component);
-}
-
-USkeletalMeshComponent* ASideScrollerTriggerBox::GetRootSkeletalMeshComponent_Implementation() const
-{
-	return ObjectComponent->GetRootSkeletalMeshComponent();
+	return nullptr;
 }
 
 bool ASideScrollerTriggerBox::IsStageReady() const

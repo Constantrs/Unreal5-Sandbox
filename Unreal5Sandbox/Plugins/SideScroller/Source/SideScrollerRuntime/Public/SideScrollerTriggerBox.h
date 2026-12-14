@@ -18,10 +18,10 @@ public:
 
 	virtual ESideScrollerCategory GetCategory_Implementation() const override;
 	virtual USideScrollerObjectComponent* GetObjectComponent_Implementation() const override;
+	virtual USideScrollerMeshControlComponent* GetSideScrollerMeshControlComponent_Implementation() const override;
 	virtual ESideScrollerHorizontalDirection GetHorizontalDirection_Implementation() const override;
 	virtual float GetHorizontalDirectionValue_Implementation() const override;
-	virtual void SetRootSkeletalMeshComponent_Implementation(USkeletalMeshComponent* Component) override;
-	virtual USkeletalMeshComponent* GetRootSkeletalMeshComponent_Implementation() const override;
+	virtual UMeshComponent* GetRootMeshComponent_Implementation() const override;
 
 	/** Use as a guard in overlap gameplay logic. It does not defer/replay overlap events. */
 	UFUNCTION(BlueprintPure, Category = "SideScroller|Trigger")

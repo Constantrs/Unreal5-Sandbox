@@ -54,10 +54,10 @@ protected:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     TObjectPtr<USideScrollerStageConfigAsset> StageConfigs;
     
-    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Reference")
+    UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Reference")
     TWeakObjectPtr<USSDataAsset_EnemyCatalog> EnemyRefAssets;
 
-    UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Stage|Reference")
+    UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Reference")
     TWeakObjectPtr<USSDataAsset_TriggerCatalog> TriggerRefAssets;
     
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
@@ -79,7 +79,7 @@ private:
     USideScrollerAssetLoadSubsystem* BindAssetLoader();
     
     void TryStartLoading();
-    void SpawnObjects();
+    void SpawnStageObjects();
     void UpdateLoadingProgress();
     void FailObjectLoading(const FString& Reason);
     void ClearAssetRequest();

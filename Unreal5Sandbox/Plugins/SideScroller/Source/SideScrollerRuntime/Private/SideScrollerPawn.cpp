@@ -1,7 +1,8 @@
 #include "SideScrollerPawn.h"
 
 #include "Components/CapsuleComponent.h"
-#include "Components/SkeletalMeshComponent.h"
+#include "Components/MeshComponent.h"
+#include "SideScrollerMeshControlComponent.h"
 #include "SideScrollerObjectComponent.h"
 
 ASideScrollerPawn::ASideScrollerPawn()
@@ -12,9 +13,7 @@ ASideScrollerPawn::ASideScrollerPawn()
     CapsuleComponent->SetCollisionProfileName(TEXT("Pawn"));
     SetRootComponent(CapsuleComponent);
 
-    MeshComponent = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("MeshComponent"));
-    MeshComponent->SetupAttachment(CapsuleComponent);
-    MeshComponent->SetCollisionProfileName(TEXT("NoCollision"));
+    MeshControlComponent = CreateDefaultSubobject<USideScrollerMeshControlComponent>(TEXT("MeshControlComponent"));
     ObjectComponent = CreateDefaultSubobject<USideScrollerObjectComponent>(TEXT("ObjectComponent"));
 }
 
@@ -28,6 +27,11 @@ USideScrollerObjectComponent* ASideScrollerPawn::GetObjectComponent_Implementati
     return ObjectComponent;
 }
 
+USideScrollerMeshControlComponent* ASideScrollerPawn::GetSideScrollerMeshControlComponent_Implementation() const
+{
+    return MeshControlComponent;
+}
+
 ESideScrollerHorizontalDirection ASideScrollerPawn::GetHorizontalDirection_Implementation() const
 {
     return ObjectComponent->GetHorizontalDirection();
@@ -38,18 +42,12 @@ float ASideScrollerPawn::GetHorizontalDirectionValue_Implementation() const
     return ObjectComponent->GetHorizontalDirectionValue();
 }
 
-void ASideScrollerPawn::SetRootSkeletalMeshComponent_Implementation(USkeletalMeshComponent* Component)
+UMeshComponent* ASideScrollerPawn::GetRootMeshComponent_Implementation() const
 {
-    ObjectComponent->SetRootSkeletalMeshComponent(Component);
-}
-
-USkeletalMeshComponent* ASideScrollerPawn::GetRootSkeletalMeshComponent_Implementation() const
-{
-    return ObjectComponent->GetRootSkeletalMeshComponent();
+    return nullptr;
 }
 
 void ASideScrollerPawn::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
-    SetRootSkeletalMeshComponent_Implementation(MeshComponent);
 }

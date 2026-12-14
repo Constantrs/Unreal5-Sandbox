@@ -6,6 +6,9 @@
 #include "SideScrollerObject.generated.h"
 
 class USkeletalMeshComponent;
+class UMeshComponent;
+class USideScrollerObjectComponent;
+class USideScrollerMeshControlComponent;
 
 UINTERFACE(BlueprintType, Blueprintable)
 class SIDESCROLLERRUNTIME_API USideScrollerObject : public UInterface
@@ -23,6 +26,9 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
     USideScrollerObjectComponent* GetObjectComponent() const;
+
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category="SideScroller|Object")
+    USideScrollerMeshControlComponent* GetSideScrollerMeshControlComponent() const;
     
     UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
     ESideScrollerHorizontalDirection GetHorizontalDirection() const;
@@ -30,9 +36,6 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
     float GetHorizontalDirectionValue() const;
 
-    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
-    void SetRootSkeletalMeshComponent(USkeletalMeshComponent* Component);
-
-    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "SideScroller|Object")
-    USkeletalMeshComponent* GetRootSkeletalMeshComponent() const;
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category="SideScroller|Object")
+    UMeshComponent* GetRootMeshComponent() const;
 };
