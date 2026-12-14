@@ -53,15 +53,6 @@ public:
 protected:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     TObjectPtr<USideScrollerStageConfigAsset> StageConfigs;
-    
-    UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Reference")
-    TWeakObjectPtr<USSDataAsset_EnemyCatalog> EnemyRefAssets;
-
-    UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Reference")
-    TWeakObjectPtr<USSDataAsset_TriggerCatalog> TriggerRefAssets;
-    
-    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
-    TArray<FSideScrollerObjectInfo> ObjectInfos;
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     FName StageId;
@@ -70,7 +61,6 @@ protected:
     virtual void OnObjectsLoadFailed(const FString& Reason);
     
     void StartStageConfigLoading();
-    void StartObjectLoading(USSDataAsset_EnemyCatalog* EnemyCatalog, USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* Table);
     
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

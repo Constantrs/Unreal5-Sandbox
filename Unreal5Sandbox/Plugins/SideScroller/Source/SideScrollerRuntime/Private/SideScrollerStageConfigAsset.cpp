@@ -63,18 +63,15 @@ bool USideScrollerStageConfigAsset::ResolveStage(FName RequestedId, const FStrin
     }
     else
     {
-        if (!Config->AreaConfig && Config->ObjectSpawnTable.IsNull())
-        {
-            OutError = FString::Printf(TEXT("StageId %s needs an Object Spawn Table soft reference."), *OutId.ToString());
-            return false;
-        }
-        else
-        {
-            OutError = TEXT("No StageId was supplied and no StageConfigs Level matches this map.");
-            return false;   
-        }
+        OutError = TEXT("No StageId was supplied and no StageConfigs Level matches this map.");
+        return false;
     }
     
+    if (!Config->AreaConfig && Config->ObjectSpawnTable.IsNull())
+    {
+        OutError = FString::Printf(TEXT("StageId %s needs an Object Spawn Table soft reference."), *OutId.ToString());
+        return false;
+    }
     OutConfig = *Config;
     return true;
 }

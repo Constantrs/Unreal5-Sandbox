@@ -5,9 +5,6 @@
 #include "SideScrollerAreaConfigDataAsset.generated.h"
 
 class UWorld;
-class UDataTable;
-class USSDataAsset_EnemyCatalog;
-class USSDataAsset_TriggerCatalog;
 
 USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerAreaConfig
@@ -22,15 +19,6 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerAreaConfig
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area")
 	TArray<int32> AdjacentAreas;
-
-	UPROPERTY(Transient, BlueprintReadOnly, Category = "Area|Objects")
-	TSoftObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
-
-	UPROPERTY(Transient, BlueprintReadOnly, Category = "Area|Objects")
-	TSoftObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area|Objects", meta = (RequiredAssetDataTags = "RowStructure=/Script/SideScrollerRuntime.SideScrollerObjectSpawnRow"))
-	TSoftObjectPtr<UDataTable> ObjectSpawnTable;
 };
 
 UCLASS(BlueprintType)

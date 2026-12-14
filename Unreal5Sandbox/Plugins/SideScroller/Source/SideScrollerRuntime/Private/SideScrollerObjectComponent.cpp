@@ -47,22 +47,6 @@ bool USideScrollerObjectComponent::RegisterWithGameState()
     return true;
 }
 
-void USideScrollerObjectComponent::SetRootMeshAsset(USkeletalMesh* Mesh, const FName& Name, const FVector& RelativeLocation,
-    const FRotator& RelativeRotation)
-{
-    if (auto* Meshes = GetOwner()->FindComponentByClass<USideScrollerMeshControlComponent>())
-    {
-        FSideScrollerMeshData Data;
-        auto& Entry = Data.SkeletalMeshes.AddDefaulted_GetRef();
-        Entry.AssetName = Name;
-        Entry.MeshAsset = Mesh;
-        Data.RelativeLocation = RelativeLocation;
-        Data.RelativeRotation = RelativeRotation;
-        FString Error;
-        Meshes->SetMeshData(Data, Error);
-    }
-}
-
 void USideScrollerObjectComponent::BeginPlay()
 {
     Super::BeginPlay();

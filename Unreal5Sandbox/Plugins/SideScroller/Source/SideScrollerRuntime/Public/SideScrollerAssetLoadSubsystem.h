@@ -59,6 +59,9 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedGimmick
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<USSPrimaryDataAsset_Gimmick> Definition;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	FSideScrollerMeshData MeshData;
 };
 
 USTRUCT(BlueprintType)

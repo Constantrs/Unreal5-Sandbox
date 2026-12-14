@@ -14,35 +14,48 @@
 int32 USideScrollerAssetLoadSubsystem::LoadStageAssets(USideScrollerStageConfigAsset* Configs, FName StageId)
 {
     const int32 Id = CreateBatch();
-    if (!Id) return 0;
+    if (!Id)
+    {
+        return 0;
+    }
     Batches[Id].Configs = Configs;
     Batches[Id].Result.StageId = StageId;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id] { BeginStageLoad(Id); }));
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
+        { BeginStageLoad(Id); }));
     return Id;
 }
 
 int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config)
 {
     const int32 Id = CreateBatch();
-    if (!Id) return 0;
+    if (!Id)
+    {
+        return 0;
+    }
     Batches[Id].PendingConfig = Config;
     Batches[Id].PendingConfig.AreaConfig = nullptr;
     Batches[Id].bLoadCatalogsFromConfig = true;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id] { BeginConfiguredLoad(Id); }));
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
+        { BeginConfiguredLoad(Id); }));
     return Id;
 }
 
 int32 USideScrollerAssetLoadSubsystem::LoadAreaObjectAssets(const FSideScrollerStageConfig& Config,
     const TArray<FSideScrollerObjectSpawnRow>& Rows)
 {
-    const int32 Id = CreateBatch(); if (!Id) return 0;
+    const int32 Id = CreateBatch();
+    if (!Id)
+    {
+        return 0;
+    }
     Batches[Id].PendingConfig = Config;
     Batches[Id].PendingConfig.AreaConfig = nullptr;
     Batches[Id].PendingConfig.ObjectSpawnTable.Reset();
     Batches[Id].Result.SpawnRows = Rows;
     Batches[Id].bRowsProvided = true;
     Batches[Id].bLoadCatalogsFromConfig = true;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this,Id] { BeginObjectLoad(Id); }));
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this,Id]
+        { BeginObjectLoad(Id); }));
     return Id;
 }
 
@@ -50,11 +63,15 @@ int32 USideScrollerAssetLoadSubsystem::LoadEnemyObjectAssets(USSDataAsset_EnemyC
     UDataTable* SpawnTable)
 {
     const int32 Id = CreateBatch();
-    if (!Id) return 0;
+    if (!Id)
+    {
+        return 0;
+    }
     Batches[Id].RequestedCategory = ESideScrollerCategory::EM;
     Batches[Id].Result.EnemyAssets = Catalog;
     Batches[Id].Result.ObjectSpawnTable = SpawnTable;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id] { BeginObjectLoad(Id); }));
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
+        { BeginObjectLoad(Id); }));
     return Id;
 }
 
@@ -62,11 +79,15 @@ int32 USideScrollerAssetLoadSubsystem::LoadGimmickObjectAssets(USSDataAsset_Gimm
     UDataTable* SpawnTable)
 {
     const int32 Id = CreateBatch();
-    if (!Id) return 0;
+    if (!Id)
+    {
+        return 0;
+    }
     Batches[Id].RequestedCategory = ESideScrollerCategory::GMK;
     Batches[Id].Result.GimmickAssets = Catalog;
     Batches[Id].Result.ObjectSpawnTable = SpawnTable;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id] { BeginObjectLoad(Id); }));
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
+        { BeginObjectLoad(Id); }));
     return Id;
 }
 
@@ -74,11 +95,15 @@ int32 USideScrollerAssetLoadSubsystem::LoadTriggerObjectAssets(USSDataAsset_Trig
                                                                UDataTable* SpawnTable)
 {
     const int32 Id = CreateBatch();
-    if (!Id) return 0;
+    if (!Id)
+    {
+        return 0;
+    }
     Batches[Id].RequestedCategory = ESideScrollerCategory::TGR;
     Batches[Id].Result.TriggerAssets = Catalog;
     Batches[Id].Result.ObjectSpawnTable = SpawnTable;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id] { BeginObjectLoad(Id); }));
+    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
+        { BeginObjectLoad(Id); }));
     return Id;
 }
 
@@ -91,7 +116,10 @@ ESideScrollerAssetLoadState USideScrollerAssetLoadSubsystem::GetLoadState(int32 
 float USideScrollerAssetLoadSubsystem::GetLoadProgress(int32 Id) const
 {
     const FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
-    if (!Batch) return 0.0f;
+    if (!Batch)
+    {
+        return 0.0f;
+    }
     switch (Batch->State)
     {
     case ESideScrollerAssetLoadState::LoadingStageConfig:
@@ -107,8 +135,10 @@ float USideScrollerAssetLoadSubsystem::GetLoadProgress(int32 Id) const
             const float GimmickProgress = Batch->bGimmicksReady ? 1.0f : (Batch->GimmickHandle ? Batch->GimmickHandle->GetProgress() : 0.0f);
             return 0.15f + 0.85f * (EnemyProgress * EnemyCount + TriggerProgress * TriggerCount + GimmickProgress * GimmickCount) / FMath::Max(1, EnemyCount + TriggerCount + GimmickCount);
         }
-    case ESideScrollerAssetLoadState::Ready: return 1.0f;
-    default: return 0.0f;
+    case ESideScrollerAssetLoadState::Ready:
+        return 1.0f;
+    default:
+        return 0.0f;
     }
 }
 
@@ -180,7 +210,10 @@ bool USideScrollerAssetLoadSubsystem::DoesSupportWorldType(EWorldType::Type Worl
 
 int32 USideScrollerAssetLoadSubsystem::CreateBatch()
 {
-    if (bShuttingDown || !GetWorld() || LastRequestId == MAX_int32) return 0;
+    if (bShuttingDown || !GetWorld() || LastRequestId == MAX_int32)
+    {
+        return 0;
+    }
     const int32 Id = ++LastRequestId;
     Batches.Add(Id);
     return Id;
@@ -251,7 +284,10 @@ void USideScrollerAssetLoadSubsystem::FailBatch(int32 Id, const FString& Reason)
 void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
 {
     FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
-    if (bShuttingDown || !Batch || Batch->State != ESideScrollerAssetLoadState::Queued) return;
+    if (bShuttingDown || !Batch || Batch->State != ESideScrollerAssetLoadState::Queued)
+    {
+        return;
+    }
     FString Error;
     FName ResolvedId;
     if (!Batch->Configs || !Batch->Configs->ResolveStage(Batch->Result.StageId, GetWorld()->GetOutermost()->GetName(),
@@ -268,14 +304,24 @@ void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
 void USideScrollerAssetLoadSubsystem::BeginConfiguredLoad(int32 Id)
 {
     FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
-    if (bShuttingDown || !Batch || Batch->State != ESideScrollerAssetLoadState::Queued) return;
-    if (Batch->PendingConfig.ObjectSpawnTable.IsNull()) { FailBatch(Id, TEXT("Object Spawn Table is not assigned.")); return; }
+    if (bShuttingDown || !Batch || Batch->State != ESideScrollerAssetLoadState::Queued)
+    {
+        return;
+    }
+    if (Batch->PendingConfig.ObjectSpawnTable.IsNull())
+    {
+        FailBatch(Id, TEXT("Object Spawn Table is not assigned."));
+        return;
+    }
     Batch->State = ESideScrollerAssetLoadState::LoadingStageConfig;
     TArray<FSoftObjectPath> Paths;
     Paths.AddUnique(Batch->PendingConfig.ObjectSpawnTable.ToSoftObjectPath());
     Batch->ConfigHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(Paths,
         FStreamableDelegate::CreateWeakLambda(this, [this, Id] { OnConfigLoaded(Id); }));
-    if (!Batch->ConfigHandle) FailBatch(Id, TEXT("Could not request stage catalog/spawn table."));
+    if (!Batch->ConfigHandle)
+    {
+        FailBatch(Id, TEXT("Could not request stage catalog/spawn table."));
+    }
 }
 
 void USideScrollerAssetLoadSubsystem::OnConfigLoaded(int32 Id)
@@ -331,7 +377,10 @@ void USideScrollerAssetLoadSubsystem::BeginObjectLoad(int32 Id)
 
     for (const auto& Row : Batch->Result.SpawnRows)
     {
-        if (!Row.Transform.IsValid()) { FailBatch(Id, TEXT("Invalid transform in object spawn row.")); return; }
+        if (!Row.Transform.IsValid())
+        {
+            FailBatch(Id, TEXT("Invalid transform in object spawn row.")); return;
+        }
         if (Row.ObjectInfo.Category == ESideScrollerCategory::EM)
         {
             Batch->EnemyIds.Add(Row.ObjectInfo.Id);
@@ -348,7 +397,8 @@ void USideScrollerAssetLoadSubsystem::BeginObjectLoad(int32 Id)
     }
     if (Batch->Result.SpawnRows.IsEmpty())
     {
-        CompleteBatch(Id); return;
+        CompleteBatch(Id);
+        return;
     }
     // Only catalogs actually required by this table are loaded. Unused catalogs may be absent.
     if (Batch->bLoadCatalogsFromConfig)
@@ -360,11 +410,11 @@ void USideScrollerAssetLoadSubsystem::BeginObjectLoad(int32 Id)
             if (Batch->PendingConfig.EnemyAssets.IsNull()) { FailBatch(Id, TEXT("Enemy rows require EnemyAssets.")); return; }
             Paths.AddUnique(Batch->PendingConfig.EnemyAssets.ToSoftObjectPath());
         }
-        // if (!Batch->GimmickIds.IsEmpty())
-        // {
-        //     if (Batch->PendingConfig.GimmickAssets.IsNull()) { FailBatch(Id, TEXT("Gimmick rows require GimmickAssets.")); return; }
-        //     Paths.AddUnique(Batch->PendingConfig.GimmickAssets.ToSoftObjectPath());
-        // }
+        if (!Batch->GimmickIds.IsEmpty())
+        {
+            if (Batch->PendingConfig.GimmickAssets.IsNull()) { FailBatch(Id, TEXT("Gimmick rows require GimmickAssets.")); return; }
+            Paths.AddUnique(Batch->PendingConfig.GimmickAssets.ToSoftObjectPath());
+        }
         if (!Batch->TriggerIds.IsEmpty())
         {
             if (Batch->PendingConfig.TriggerAssets.IsNull()) { FailBatch(Id, TEXT("Trigger rows require TriggerAssets.")); return; }

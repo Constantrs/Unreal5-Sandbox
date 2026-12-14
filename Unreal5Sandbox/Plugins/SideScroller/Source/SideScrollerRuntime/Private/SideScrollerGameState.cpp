@@ -20,16 +20,14 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
     auto Fail = [&OutError, &PartialActor](const FString& Reason)
     {
         OutError = Reason;
-        if (IsValid(PartialActor)) PartialActor->Destroy();
+        if (IsValid(PartialActor))
+        {
+            PartialActor->Destroy();
+        }
     };
-    const bool bTrigger = Row.ObjectInfo.Category == ESideScrollerCategory::TGR;
     UClass* SpawnClass = nullptr;
     const FSideScrollerMeshData* MeshData = nullptr;
-    if (bTrigger)
-    {
-        if (const FSideScrollerLoadedTrigger* Loaded = Assets.Triggers.Find(Row.ObjectInfo.Id)) SpawnClass = Loaded->Class;
-    }
-    else if (Row.ObjectInfo.Category == ESideScrollerCategory::EM)
+    if (Row.ObjectInfo.Category == ESideScrollerCategory::EM)
     {
         if (const FSideScrollerLoadedEnemy* Loaded = Assets.Enemies.Find(Row.ObjectInfo.Id))
         {
@@ -39,9 +37,20 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
     }
     else if (Row.ObjectInfo.Category == ESideScrollerCategory::GMK)
     {
-        // if (const auto* Loaded = Assets.Gimmicks.Find(Row.ObjectInfo.Id))
-        //     { SpawnClass = Loaded->Class; MeshData = &Loaded->MeshData; }
+        if (const auto* Loaded = Assets.Gimmicks.Find(Row.ObjectInfo.Id))
+        {
+            SpawnClass = Loaded->Class;
+            MeshData = &Loaded->MeshData;
+        }
     }
+    else if (Row.ObjectInfo.Category == ESideScrollerCategory::TGR)
+    {
+        if (const FSideScrollerLoadedTrigger* Loaded = Assets.Triggers.Find(Row.ObjectInfo.Id))
+        {
+            SpawnClass = Loaded->Class;
+        }
+    }
+    const bool bTrigger = Row.ObjectInfo.Category == ESideScrollerCategory::TGR;
     if (!IsValid(SpawnClass) || !SpawnClass->IsChildOf(AActor::StaticClass()) ||
          SpawnClass->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists) ||
          !SpawnClass->ImplementsInterface(USideScrollerObject::StaticClass()) || !Row.Transform.IsValid() || (!bTrigger && !MeshData))
@@ -58,7 +67,11 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
     }
     PartialActor = Actor;
     USideScrollerObjectComponent* Object = Actor->FindComponentByClass<USideScrollerObjectComponent>();
-    if (!Object) { Fail(TEXT("Spawned object requires SideScrollerObjectComponent.")); return nullptr; }
+    if (!Object)
+    {
+        Fail(TEXT("Spawned object requires SideScrollerObjectComponent."));
+        return nullptr;
+    }
     Object->SetCategory(Row.ObjectInfo.Category);
     Object->SetObjectParam(Row.ObjectParam);
     if (MeshData)
@@ -93,7 +106,11 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
             return nullptr;
         }
     }
-    if (!Object->RegisterWithGameState()) { Fail(TEXT("Object registration failed: verify GameState.")); return nullptr; }
+    if (!Object->RegisterWithGameState())
+    {
+        Fail(TEXT("Object registration failed: verify GameState."));
+        return nullptr;
+    }
     SpawnedObjectsByArea.FindOrAdd(Row.ObjectParam.AreaIndex).Objects.Add(Actor);
     return Actor;
 }
@@ -120,8 +137,14 @@ TArray<AActor*> ASideScrollerGameState::GetObjectsInArea(int32 AreaIndex)
     TArray<AActor*> Result;
     if (FSideScrollerObjectList* List = SpawnedObjectsByArea.Find(AreaIndex))
     {
-        List->Objects.RemoveAll([](const auto& Entry) { return !Entry.IsValid(); });
-        for (const auto& Entry : List->Objects) Result.Add(Entry.Get());
+        List->Objects.RemoveAll([](const auto& Entry)
+        {
+            return !Entry.IsValid();
+        });
+        for (const auto& Entry : List->Objects)
+        {
+            Result.Add(Entry.Get());
+        }
     }
     return Result;
 }
@@ -149,7 +172,10 @@ void ASideScrollerGameState::UnregisterObject(AActor* Object)
         {
             return !Entry.IsValid() || Entry.Get() == Object;
         });
-        if (It.Value().Objects.IsEmpty()) It.RemoveCurrent();
+        if (It.Value().Objects.IsEmpty())
+        {
+            It.RemoveCurrent();
+        }
     }
 }
 

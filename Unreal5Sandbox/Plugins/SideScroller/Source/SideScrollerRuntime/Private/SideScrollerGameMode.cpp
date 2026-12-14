@@ -51,11 +51,17 @@ bool ASideScrollerGameMode::ReleaseStageAssets()
     if (bUsingAreaStreaming)
     {
         bUsingAreaStreaming = false;
-        if (auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>()) Areas->StopStreaming();
+        if (auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>())
+        {
+            Areas->StopStreaming();
+        }
         LoadState = ESideScrollerLoadState::Cancelled;
         ObjectLoadError = TEXT("Area streaming was stopped.");
         GetWorldTimerManager().ClearTimer(LoadProgressTimer);
-        if (auto* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>()) Loading->CancelLoading();
+        if (auto* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>())
+        {
+            Loading->CancelLoading();
+        }
         return true;
     }
     if (!AssetLoadRequestId || LoadState == ESideScrollerLoadState::Spawning)
@@ -120,7 +126,8 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
         if (!Areas)
         {
-            FailObjectLoading(TEXT("Area streaming subsystem is unavailable.")); return;
+            FailObjectLoading(TEXT("Area streaming subsystem is unavailable."));
+            return;
         }
         Areas->OnCurrentAreaChanged.AddUniqueDynamic(this, &ASideScrollerGameMode::HandleAreaActivated);
         Areas->OnAreaFailed.AddUniqueDynamic(this, &ASideScrollerGameMode::HandleAreaFailed);
@@ -128,10 +135,11 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         LoadState = ESideScrollerLoadState::LoadingStageConfig;
         if (!Areas->StartStreaming(Config.AreaConfig, Config,Error))
         {
-            FailObjectLoading(Error); return;
+            FailObjectLoading(Error);
+            return;
         }
         bUsingAreaStreaming = true;
-        GetWorldTimerManager().SetTimer(LoadProgressTimer, this, &ASideScrollerGameMode::UpdateLoadingProgress, 0.02f, true);
+        GetWorldTimerManager().SetTimer(LoadProgressTimer, this, &ASideScrollerGameMode::UpdateLoadingProgress, 0.05f, true);
         return;
     }
     
@@ -143,61 +151,7 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         return;
     }
     LoadState = ESideScrollerLoadState::LoadingStageConfig;
-    GetWorldTimerManager().SetTimer(LoadProgressTimer, this, &ASideScrollerGameMode::UpdateLoadingProgress, 0.02f, true);
-}
-
-void ASideScrollerGameMode::StartObjectLoading(USSDataAsset_EnemyCatalog* EnemyCatalog,
-    USSDataAsset_TriggerCatalog* TriggerCatalog, UDataTable* Table)
-{
-    if (LoadState != ESideScrollerLoadState::Uninitialized || bEndingPlay)
-    {
-        return;
-    }
-    USideScrollerAssetLoadSubsystem* Loader = BindAssetLoader();
-    FSideScrollerStageConfig Config;
-    Config.EnemyAssets = EnemyCatalog;
-    Config.TriggerAssets = TriggerCatalog;
-    Config.ObjectSpawnTable = Table;
-    AssetLoadRequestId = 0;
-    if (Loader)
-    {
-        // Select a category entry by the rows, not by missing catalogs: mixed rows must
-        // still fail if their required catalog is absent rather than being filtered out.
-        bool bHasEnemies = false, bHasTriggers = false, bHasGimmicks = false;
-        if (Table && Table->GetRowStruct() == FSideScrollerObjectSpawnRow::StaticStruct())
-        {
-            for (FName Name : Table->GetRowNames())
-            {
-                const auto* Row = Table->FindRow<FSideScrollerObjectSpawnRow>(Name, TEXT("Object loading"));
-                if (!Row)
-                {
-                    continue;
-                }
-                bHasEnemies |= Row->ObjectInfo.Category == ESideScrollerCategory::EM;
-                bHasTriggers |= Row->ObjectInfo.Category == ESideScrollerCategory::TGR;
-                bHasGimmicks |= Row->ObjectInfo.Category == ESideScrollerCategory::GMK;
-            }
-        }
-        if (!bHasTriggers && !bHasGimmicks)
-        {
-            AssetLoadRequestId = Loader->LoadEnemyObjectAssets(EnemyCatalog, Table);
-        }
-        else if (!bHasEnemies && !bHasGimmicks)
-        {
-            AssetLoadRequestId = Loader->LoadTriggerObjectAssets(TriggerCatalog, Table);
-        }
-        else
-        {
-            AssetLoadRequestId = Loader->LoadConfiguredObjectAssets(Config);
-        }
-    }
-    
-    if (!AssetLoadRequestId)
-    {
-        FailObjectLoading(TEXT("Cannot start object resource request.")); return;
-    }
-    LoadState = ESideScrollerLoadState::LoadingDefinitions;
-    GetWorldTimerManager().SetTimer(LoadProgressTimer, this, &ASideScrollerGameMode::UpdateLoadingProgress, 0.02f, true);
+    GetWorldTimerManager().SetTimer(LoadProgressTimer, this, &ASideScrollerGameMode::UpdateLoadingProgress, 0.05f, true);
 }
 
 void ASideScrollerGameMode::BeginPlay()
@@ -219,7 +173,10 @@ void ASideScrollerGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
         Areas->OnCurrentAreaChanged.RemoveDynamic(this, &ASideScrollerGameMode::HandleAreaActivated);
         Areas->OnAreaFailed.RemoveDynamic(this, &ASideScrollerGameMode::HandleAreaFailed);
         Areas->OnStreamingStopped.RemoveDynamic(this, &ASideScrollerGameMode::HandleAreaStreamingStopped);
-        if (bUsingAreaStreaming) Areas->StopStreaming();
+        if (bUsingAreaStreaming)
+        {
+            Areas->StopStreaming();
+        }
     }
     if (USideScrollerAssetLoadSubsystem* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>())
     {
@@ -247,8 +204,7 @@ USideScrollerAssetLoadSubsystem* ASideScrollerGameMode::BindAssetLoader()
 
 void ASideScrollerGameMode::TryStartLoading()
 {
-    UWorld* World = GetWorld();
-    for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+    for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         APlayerController* PC = It->Get();
         if (!IsValid(PC) || !PC->IsLocalController())
@@ -260,7 +216,6 @@ void ASideScrollerGameMode::TryStartLoading()
         {
             continue;
         }
-        
         ULoadingScreenSubsystem* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>();
         if (!Loading || !Loading->StartLoading(PC))
         {
@@ -270,6 +225,7 @@ void ASideScrollerGameMode::TryStartLoading()
         StartStageConfigLoading();
         return;
     }
+    UE_LOG(LogSideScrollerGameMode, Display, TEXT("Loading skipped: no local player with a viewport at BeginPlay."));
 }
 
 void ASideScrollerGameMode::SpawnStageObjects()
@@ -282,11 +238,13 @@ void ASideScrollerGameMode::SpawnStageObjects()
         AActor* Actor = State ? State->SpawnObject(Row, SpawnData, Error) : nullptr;
         if (!Actor)
         {
-            FailObjectLoading(State ? Error : TEXT("SideScrollerGameState is required.")); return;
+            FailObjectLoading(State ? Error : TEXT("SideScrollerGameState is required."));
+            return;
         }
         if (bEndingPlay)
         {
-            Actor->Destroy(); return;
+            Actor->Destroy();
+            return;
         }
         SpawnedObjects.Add(Actor);
     }
@@ -311,8 +269,12 @@ void ASideScrollerGameMode::UpdateLoadingProgress()
     if (bUsingAreaStreaming)
     {
         if (auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>())
+        {
             if (auto* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>())
-                Loading->SetLoadingProgress(FMath::Max(Loading->GetProgress(), 0.9f * Areas->GetInitialLoadProgress()));
+            {
+                Loading->SetLoadingProgress(FMath::Max(Loading->GetProgress(), 0.9f * Areas->GetInitialLoadProgress())); 
+            }
+        }
         return;
     }
     USideScrollerAssetLoadSubsystem* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>();
@@ -340,7 +302,13 @@ void ASideScrollerGameMode::FailObjectLoading(const FString& Reason)
             Areas->StopStreaming();
         }
     }
-    for (const TWeakObjectPtr<AActor>& Actor : SpawnedObjects) if (Actor.IsValid()) Actor->Destroy();
+    for (const TWeakObjectPtr<AActor>& Actor : SpawnedObjects)
+    {
+        if (Actor.IsValid())
+        {
+            Actor->Destroy();
+        }
+    }
     SpawnedObjects.Reset();
     SpawnData = FSideScrollerStageLoadResult();
     ClearAssetRequest();
@@ -363,8 +331,6 @@ void ASideScrollerGameMode::ClearAssetRequest()
     {
         Loader->ReleaseBatch(Id);
     }
-    EnemyRefAssets.Reset();
-    TriggerRefAssets.Reset();
 }
 
 void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
@@ -382,8 +348,6 @@ void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
     }
     
     StageId = SpawnData.StageId.IsNone() ? StageId : SpawnData.StageId;
-    EnemyRefAssets = SpawnData.EnemyAssets;
-    TriggerRefAssets = SpawnData.TriggerAssets;
     SpawnStageObjects();
 }
 
@@ -409,12 +373,18 @@ void ASideScrollerGameMode::HandleAssetsCancelled(int32 RequestId)
     {
         Loading->CancelLoading();
     }
-    if (!bEndingPlay) OnObjectsLoadFailed(ObjectLoadError);
+    if (!bEndingPlay)
+    {
+        OnObjectsLoadFailed(ObjectLoadError);
+    }
 }
 
 void ASideScrollerGameMode::HandleAreaActivated(int32 AreaIndex)
 {
-    if (bEndingPlay || !bUsingAreaStreaming || LoadState == ESideScrollerLoadState::Ready) return;
+    if (bEndingPlay || !bUsingAreaStreaming || LoadState == ESideScrollerLoadState::Ready)
+    {
+        return;
+    }
     LoadState = ESideScrollerLoadState::Ready;
     GetWorldTimerManager().ClearTimer(LoadProgressTimer);
     OnObjectsReady();
@@ -429,7 +399,10 @@ void ASideScrollerGameMode::HandleAreaActivated(int32 AreaIndex)
 
 void ASideScrollerGameMode::HandleAreaFailed(int32 AreaIndex, const FString& Reason)
 {
-    if (bEndingPlay || !bUsingAreaStreaming) return;
+    if (bEndingPlay || !bUsingAreaStreaming)
+    {
+        return;
+    }
     // Initial failure uses the existing startup rollback/UI path. Later failures remain inspectable
     // per area, preserving the old safe region and allowing gameplay to display a retry/exit UI.
     if (LoadState != ESideScrollerLoadState::Ready)
@@ -440,14 +413,22 @@ void ASideScrollerGameMode::HandleAreaFailed(int32 AreaIndex, const FString& Rea
     {
         ObjectLoadError = Reason;
         if (auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>())
-            if (Areas->GetCurrentAreaIndex() == INDEX_NONE) LoadState = ESideScrollerLoadState::Failed;
+        {
+            if (Areas->GetCurrentAreaIndex() == INDEX_NONE)
+            {
+                LoadState = ESideScrollerLoadState::Failed;
+            }
+        }
         OnObjectsLoadFailed(Reason);
     }
 }
 
 void ASideScrollerGameMode::HandleAreaStreamingStopped()
 {
-    if (bEndingPlay || !bUsingAreaStreaming) return;
+    if (bEndingPlay || !bUsingAreaStreaming)
+    {
+        return;
+    }
     bUsingAreaStreaming = false;
     LoadState = ESideScrollerLoadState::Cancelled;
     ObjectLoadError = TEXT("Area streaming was stopped.");

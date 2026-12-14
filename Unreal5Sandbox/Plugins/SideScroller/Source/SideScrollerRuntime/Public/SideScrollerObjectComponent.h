@@ -6,9 +6,6 @@
 #include "SideScrollerObjectComponent.generated.h"
 
 class ASideScrollerGameState;
-class USideScrollerObjectComponent;
-class USkeletalMeshComponent;
-class USkeletalMesh;
 
 UCLASS(ClassGroup = (SideScroller), meta = (BlueprintSpawnableComponent))
 class SIDESCROLLERRUNTIME_API USideScrollerObjectComponent : public UActorComponent
@@ -42,9 +39,6 @@ public:
     /** Allows explicit retry if a custom flow creates GameState after this component. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Object")
     bool RegisterWithGameState();
-    
-    void SetRootMeshAsset(USkeletalMesh* Mesh, const FName& Name, const FVector& RelativeLocation = FVector::ZeroVector,
-        const FRotator& RelativeRotation = FRotator::ZeroRotator);
     
 protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SideScroller|Object")
