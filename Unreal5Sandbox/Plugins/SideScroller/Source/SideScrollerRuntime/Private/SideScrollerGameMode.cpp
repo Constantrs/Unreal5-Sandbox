@@ -35,14 +35,21 @@ ESideScrollerLoadState ASideScrollerGameMode::GetLoadState() const
     }
     
     const USideScrollerAssetLoadSubsystem* Loader = GetWorld() ? GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>() : nullptr;
-    if (!Loader) return LoadState;
+    if (!Loader)
+    {
+        return LoadState;
+    }
     switch (Loader->GetLoadState(AssetLoadRequestId))
     {
         case ESideScrollerAssetLoadState::Queued:
-        case ESideScrollerAssetLoadState::LoadingStageConfig: return ESideScrollerLoadState::LoadingStageConfig;
-        case ESideScrollerAssetLoadState::LoadingDefinitions: return ESideScrollerLoadState::LoadingDefinitions;
-        case ESideScrollerAssetLoadState::LoadingMeshes: return ESideScrollerLoadState::LoadingMeshes;
-        default: return LoadState;
+        case ESideScrollerAssetLoadState::LoadingStageConfig:
+            return ESideScrollerLoadState::LoadingStageConfig;
+        case ESideScrollerAssetLoadState::LoadingDefinitions:
+            return ESideScrollerLoadState::LoadingDefinitions;
+        case ESideScrollerAssetLoadState::LoadingMeshes:
+            return ESideScrollerLoadState::LoadingMeshes;
+        default:
+            return LoadState;
     }
 }
 
@@ -316,7 +323,7 @@ void ASideScrollerGameMode::FailObjectLoading(const FString& Reason)
     {
         Loading->CancelLoading();
     }
-    UE_LOG(LogSideScrollerGameMode, Error, TEXT("Enemy loading failed: %s"), *ObjectLoadError);
+    UE_LOG(LogSideScrollerGameMode, Error, TEXT("Object loading failed: %s"), *ObjectLoadError);
     if (!bEndingPlay)
     {
         OnObjectsLoadFailed(ObjectLoadError);

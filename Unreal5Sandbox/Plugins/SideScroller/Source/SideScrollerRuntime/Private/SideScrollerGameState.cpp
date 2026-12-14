@@ -37,7 +37,7 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
     }
     else if (Row.ObjectInfo.Category == ESideScrollerCategory::GMK)
     {
-        if (const auto* Loaded = Assets.Gimmicks.Find(Row.ObjectInfo.Id))
+        if (const FSideScrollerLoadedGimmick* Loaded = Assets.Gimmicks.Find(Row.ObjectInfo.Id))
         {
             SpawnClass = Loaded->Class;
             MeshData = &Loaded->MeshData;

@@ -15,7 +15,4 @@ class SIDESCROLLERRUNTIME_API ASideScrollerGMK01 : public ASideScrollerStaticPaw
 	GENERATED_BODY()
 public:
 	ASideScrollerGMK01();
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SideScroller|Components")
-	TObjectPtr<UBoxComponent> ObstacleCollision;
 };

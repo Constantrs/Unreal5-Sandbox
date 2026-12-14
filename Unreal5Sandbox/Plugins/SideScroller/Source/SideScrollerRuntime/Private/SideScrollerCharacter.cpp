@@ -23,7 +23,7 @@ USideScrollerObjectComponent* ASideScrollerCharacter::GetObjectComponent_Impleme
 
 USideScrollerMeshControlComponent* ASideScrollerCharacter::GetSideScrollerMeshControlComponent_Implementation() const
 {
-    return ISideScrollerObject::GetSideScrollerMeshControlComponent_Implementation();
+    return MeshControlComponent;
 }
 
 ESideScrollerHorizontalDirection ASideScrollerCharacter::GetHorizontalDirection_Implementation() const
