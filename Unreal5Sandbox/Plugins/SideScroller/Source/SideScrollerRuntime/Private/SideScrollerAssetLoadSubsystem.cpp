@@ -8,7 +8,6 @@
 #include "SSPrimaryDataAsset_Enemy.h"
 #include "SSPrimaryDataAsset_Gimmick.h"
 #include "SSPrimaryDataAsset_Trigger.h"
-#include "SideScrollerObject.h"
 #include "SideScrollerMeshControlComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -279,7 +278,7 @@ void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
         return;
     }
     Batch->Result.StageId = ResolvedId;
-    if (Batch->PendingConfig.AreaConfig && Batch->PendingConfig.ObjectSpawnTable.IsNull())
+    if (Batch->PendingConfig.AreaConfig.IsNull()  && Batch->PendingConfig.ObjectSpawnTable.IsNull())
     {
         CompleteBatch(Id);
         return;

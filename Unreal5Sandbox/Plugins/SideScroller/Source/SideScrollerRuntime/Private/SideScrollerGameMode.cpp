@@ -127,7 +127,7 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         return;
     }
     StageId = ResolvedId;
-    if (Config.AreaConfig)
+    if (!Config.AreaConfig.IsNull())
     {
         auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
         if (!Areas)
@@ -146,6 +146,7 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         }
         bUsingAreaStreaming = true;
         Areas->SetActivationEnabled(false);
+        Areas->OnConfigurationReady.BindUObject(this, &ASideScrollerGameMode::TryInitializeAreaObjects);
     }
     
     USideScrollerAssetLoadSubsystem* Loader = BindAssetLoader();
@@ -231,6 +232,31 @@ void ASideScrollerGameMode::TryStartLoading()
         return;
     }
     UE_LOG(LogSideScrollerGameMode, Display, TEXT("Loading skipped: no local player with a viewport at BeginPlay."));
+}
+
+void ASideScrollerGameMode::TryInitializeAreaObjects()
+{
+    if (!bUsingAreaStreaming || bEndingPlay || !AssetLoadRequestId)
+    {
+        return;
+    }
+    auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
+    auto* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>();
+    if (!Areas->GetConfiguration() || Loader->GetLoadState(AssetLoadRequestId) != ESideScrollerAssetLoadState::Ready)
+    {
+        return;
+    }
+    auto* State = GetGameState<ASideScrollerGameState>();
+    FString Error;
+    FSideScrollerStageLoadResult Assets;
+    if (!State || !Loader->CopyLoadedResult(AssetLoadRequestId, Assets) ||
+        !State->InitializeStageObjects(MoveTemp(Assets), *Areas->GetConfiguration(), Error))
+    {
+        FailObjectLoading(Error.IsEmpty() ? TEXT("Cannot initialize stage objects.") : Error);
+        return;
+    }
+    Areas->ActivateObjects.BindUObject(State, &ASideScrollerGameState::ActivateArea);
+    Areas->SetActivationEnabled(true);
 }
 
 void ASideScrollerGameMode::SpawnStageObjects()
@@ -341,6 +367,11 @@ void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
     }
     
     USideScrollerAssetLoadSubsystem* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>();
+    if (bUsingAreaStreaming)
+    {
+        TryInitializeAreaObjects();
+        return;
+    }
     if (!Loader || !Loader->CopyLoadedResult(RequestId, SpawnData))
     {
         FailObjectLoading(TEXT("Loaded result was released before spawning."));
@@ -348,22 +379,6 @@ void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
     }
     
     StageId = SpawnData.StageId.IsNone() ? StageId : SpawnData.StageId;
-    if (bUsingAreaStreaming)
-    {
-        auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
-        auto* State = GetGameState<ASideScrollerGameState>();
-        FString Error;
-        if (!State || !Areas || !Areas->GetConfiguration() ||
-            !State->InitializeStageObjects(MoveTemp(SpawnData), *Areas->GetConfiguration(), Error))
-        {
-            FailObjectLoading(Error.IsEmpty() ? TEXT("Area initialization requires SideScrollerGameState and area config.") : Error);
-            return;
-        }
-        SpawnData = FSideScrollerStageLoadResult();
-        Areas->ActivateObjects.BindUObject(State, &ASideScrollerGameState::ActivateArea);
-        Areas->SetActivationEnabled(true);
-        return;
-    }
     SpawnStageObjects();
 }
 

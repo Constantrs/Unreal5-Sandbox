@@ -1,49 +1,31 @@
 #include "SideScrollerAreaLoadSubsystem.h"
 
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
-bool USideScrollerAreaLoadSubsystem::StartStreaming(USideScrollerAreaConfigDataAsset* Config, FString& OutError)
+bool USideScrollerAreaLoadSubsystem::StartStreaming(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, FString& OutError)
 {
     OutError.Reset();
-    if (bRunning || bUpdating || bEndingPlay || !Config || !GetWorld())
+    if (bRunning || bUpdating || bEndingPlay || Config.IsNull()  || !GetWorld())
     {
         OutError = TEXT("Area streaming requires a live World and config, with no active session.");
         return false;
     }
-    if (!Config->Validate(OutError))
-    {
-        return false;
-    }
-    TMap<int32, FSideScrollerAreaRuntime> NewAreas;
-    for (const auto& Entry : Config->Areas)
-    {
-        auto& Runtime = NewAreas.Add(Entry.AreaIndex);
-        Runtime.Config = Entry;
-        auto Maps = Entry.GroupSubLevels;
-        Maps.Insert(Entry.PrimaryLevel, 0);
-        for (const auto& Map : Maps)
-        {
-            auto* Level = UGameplayStatics::GetStreamingLevel(this, FName(*Map.ToSoftObjectPath().GetLongPackageName()));
-            if (!Level || Level->ShouldBeAlwaysLoaded() || Level->ShouldBeLoaded() || Level->GetShouldBeVisibleFlag() || Level->IsLevelLoaded())
-            {
-                OutError = FString::Printf(TEXT("Area %d requires an existing, initially unloaded Blueprint sublevel: %s"), Entry.AreaIndex, *Map.ToString());
-                return false;
-            }
-            Runtime.Levels.Add(Level);
-        }
-    }
-    Configuration = Config;
-    Areas = MoveTemp(NewAreas);
+    const uint64 Session = ++SessionId;
     bRunning = true;
     bStopRequested = false;
-    PendingAreaIndex = Config->InitialAreaIndex;
-    for (int32 Index : Config->GetRequiredAreas(PendingAreaIndex))
+    AreaConfigHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(
+        Config.ToSoftObjectPath(), FStreamableDelegate::CreateUObject(this,
+            &USideScrollerAreaLoadSubsystem::OnConfigurationLoaded, Session, Config));
+    if (!AreaConfigHandle)
     {
-        BeginAreaLoad(Areas[Index]);
+        bRunning = false;
+        OutError = FString::Printf(TEXT("Cannot request AreaConfig %s."), *Config.ToString());
+        return false;
     }
-    GetWorld()->GetTimerManager().SetTimer(UpdateTimer, this, &USideScrollerAreaLoadSubsystem::UpdateStreaming, 0.05f, true);
     return true;
 }
 
@@ -78,6 +60,20 @@ void USideScrollerAreaLoadSubsystem::StopStreaming()
         return;
     }
     bRunning = false;
+    ++SessionId;
+    OnConfigurationReady.Unbind();
+    if (AreaConfigHandle)
+    {
+        if (!AreaConfigHandle->HasLoadCompleted())
+        {
+            AreaConfigHandle->CancelHandle();
+        }
+        else
+        {
+            AreaConfigHandle->ReleaseHandle();
+        }
+        AreaConfigHandle.Reset();
+    }
     GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
     for (auto& Pair : Areas)
     {
@@ -146,6 +142,63 @@ void USideScrollerAreaLoadSubsystem::Deinitialize()
 bool USideScrollerAreaLoadSubsystem::DoesSupportWorldType(EWorldType::Type Type) const
 {
     return Type == EWorldType::Game || Type == EWorldType::PIE;
+}
+
+void USideScrollerAreaLoadSubsystem::OnConfigurationLoaded(uint64 Session,
+    TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config)
+{
+    if (!bRunning || bEndingPlay || Session != SessionId)
+    {
+        return;
+    }
+    FString Error;
+    if (!Config.IsValid() || !StartConfiguredLevels(Config.Get(), Error))
+    {
+        const FString Reason = FString::Printf(TEXT("AreaConfig %s: %s"), *Config.ToString(),
+            Error.IsEmpty() ? TEXT("Asset did not load.") : *Error);
+        OnAreaFailed.Broadcast(INDEX_NONE, Reason);
+        if (Session == SessionId)
+        {
+            StopStreaming();
+        }
+        return;
+    }
+    OnConfigurationReady.ExecuteIfBound();
+}
+
+bool USideScrollerAreaLoadSubsystem::StartConfiguredLevels(USideScrollerAreaConfigDataAsset* Config, FString& OutError)
+{
+    if (!Config->Validate(OutError))
+    {
+        return false;
+    }
+    TMap<int32, FSideScrollerAreaRuntime> NewAreas;
+    for (const auto& Entry : Config->Areas)
+    {
+        auto& Runtime = NewAreas.Add(Entry.AreaIndex);
+        Runtime.Config = Entry;
+        auto Maps = Entry.GroupSubLevels;
+        Maps.Insert(Entry.PrimaryLevel, 0);
+        for (const auto& Map : Maps)
+        {
+            auto* Level = UGameplayStatics::GetStreamingLevel(this, FName(*Map.ToSoftObjectPath().GetLongPackageName()));
+            if (!Level || Level->ShouldBeAlwaysLoaded() || Level->ShouldBeLoaded() || Level->GetShouldBeVisibleFlag() || Level->IsLevelLoaded())
+            {
+                OutError = FString::Printf(TEXT("Area %d requires an existing, initially unloaded Blueprint sublevel: %s"), Entry.AreaIndex, *Map.ToString());
+                return false;
+            }
+            Runtime.Levels.Add(Level);
+        }
+    }
+    Configuration = Config;
+    Areas = MoveTemp(NewAreas);
+    PendingAreaIndex = Config->InitialAreaIndex;
+    for (int32 Index : Config->GetRequiredAreas(PendingAreaIndex))
+    {
+        BeginAreaLoad(Areas[Index]);
+    }
+    GetWorld()->GetTimerManager().SetTimer(UpdateTimer, this, &USideScrollerAreaLoadSubsystem::UpdateStreaming, 0.05f, true);
+    return true;
 }
 
 void USideScrollerAreaLoadSubsystem::UpdateStreaming()

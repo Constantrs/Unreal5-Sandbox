@@ -17,6 +17,13 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FName StageId = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FName StageName = NAME_None;
+
+	/** Area graph; object rows and catalogs are shared by the entire stage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TSoftObjectPtr<USideScrollerAreaConfigDataAsset> AreaConfig;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
@@ -26,10 +33,6 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
-
-	/** Optional small area graph. When assigned, per-area tables replace the stage spawn table. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TObjectPtr<USideScrollerAreaConfigDataAsset> AreaConfig;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<UDataTable> ObjectSpawnTable;
@@ -39,6 +42,7 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 	TSoftObjectPtr<UWorld> Level;
 };
 
+/** Shared menu/Gameplay configuration. Array order is the menu order. */
 UCLASS(BlueprintType, ClassGroup = (SideScroller))
 class SIDESCROLLERRUNTIME_API USideScrollerStageConfigAsset : public UDataAsset
 {
@@ -49,11 +53,9 @@ public:
 	TArray<FSideScrollerStageConfig> Stages;
 
 	static FString BuildStageOptions(FName Id);
-	
 	static bool ParseStageOptions(const FString& Options, FName& OutId, FString& OutError);
 	
 	bool ValidateStageIds(FString& OutError) const;
-	
 	bool ResolveStage(FName RequestedId, const FString& MapPackageName, FName& OutId,
 		FSideScrollerStageConfig& OutConfig, FString& OutError) const;
 };

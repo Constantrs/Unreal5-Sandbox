@@ -6,9 +6,6 @@
 #include "SideScrollerAssetLoadSubsystem.h"
 #include "SideScrollerGameMode.generated.h"
 
-struct FStreamableHandle;
-class USSDataAsset_CharaAsset;
-class USkeletalMesh;
 
 UENUM(BlueprintType)
 enum class ESideScrollerLoadState : uint8
@@ -23,7 +20,7 @@ enum class ESideScrollerLoadState : uint8
     Cancelled
 };
 
-/** Single-player stage bootstrap: async resources -> deferred enemy spawning -> loading fade. */
+/** Orchestrates UI and object spawning; resource ownership belongs to AssetLoadSubsystem. */
 UCLASS(Blueprintable, ClassGroup = (SideScroller), meta = (PrioritizeCategories = "SideScroller"))
 class SIDESCROLLERRUNTIME_API ASideScrollerGameMode : public AGameMode
 {
@@ -31,7 +28,6 @@ class SIDESCROLLERRUNTIME_API ASideScrollerGameMode : public AGameMode
 
 public:
     ASideScrollerGameMode();
-
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 
     UFUNCTION(BlueprintPure, Category = "SideScroller")
@@ -46,7 +42,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "SideScroller|Assets")
     int32 GetAssetLoadRequestId() const { return AssetLoadRequestId; }
 
-    /** Does not destroy objects. Unfinished loads are cancelled; cannot release mid-spawn. */
+    /** Legacy mode: release resources only. Area mode: stop streaming and destroy all area-owned objects. */
     UFUNCTION(BlueprintCallable, Category = "Stage|Assets")
     bool ReleaseStageAssets();
 
@@ -69,6 +65,7 @@ private:
     USideScrollerAssetLoadSubsystem* BindAssetLoader();
     
     void TryStartLoading();
+    void TryInitializeAreaObjects();
     void SpawnStageObjects();
     void UpdateLoadingProgress();
     void FailObjectLoading(const FString& Reason);

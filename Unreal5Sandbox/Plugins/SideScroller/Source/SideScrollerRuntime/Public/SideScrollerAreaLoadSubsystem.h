@@ -6,6 +6,7 @@
 #include "SideScrollerAreaConfigDataAsset.h"
 #include "SideScrollerAreaLoadSubsystem.generated.h"
 
+struct FStreamableHandle;
 class ULevelStreaming;
 
 UENUM(BlueprintType)
@@ -51,7 +52,7 @@ class SIDESCROLLERRUNTIME_API USideScrollerAreaLoadSubsystem : public UWorldSubs
 public:
     /** All maps must already be configured as initially unloaded Blueprint sublevels. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Areas")
-    bool StartStreaming(USideScrollerAreaConfigDataAsset* Config, FString& OutError);
+    bool StartStreaming(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, FString& OutError);
 
     /** Request before crossing the boundary; current area changes only after activation succeeds. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Areas")
@@ -89,6 +90,7 @@ public:
 	FSideScrollerAreaStoppedEvent OnStreamingStopped;
 
 	// GameMode holds the initial activation until the stage resources are ready.
+	FSimpleDelegate OnConfigurationReady;
 	FSideScrollerActivateArea ActivateObjects;
 	void SetActivationEnabled(bool bEnabled) { bActivationEnabled = bEnabled; }
 	const USideScrollerAreaConfigDataAsset* GetConfiguration() const { return Configuration; }
@@ -98,11 +100,16 @@ public:
 protected:
     virtual bool DoesSupportWorldType(EWorldType::Type Type) const override;
 private:
+	void OnConfigurationLoaded(uint64 Session, TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config);
+	bool StartConfiguredLevels(USideScrollerAreaConfigDataAsset* Config, FString& OutError);
     void UpdateStreaming();
     void BeginAreaLoad(FSideScrollerAreaRuntime& Area);
     void BeginAreaUnload(FSideScrollerAreaRuntime& Area);
     void FailArea(FSideScrollerAreaRuntime& Area, const FString& Reason);
 
+	TSharedPtr<FStreamableHandle> AreaConfigHandle;
+	uint64 SessionId = 0;
+	
     UPROPERTY(Transient)
 	TObjectPtr<USideScrollerAreaConfigDataAsset> Configuration;
 
