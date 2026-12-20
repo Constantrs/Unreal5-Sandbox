@@ -166,10 +166,6 @@ public:
 
 	/** Loads table/catalog soft references from a configuration; does not load its map or area graph. */
 	int32 LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config);
-	
-	/** Optional entry point when small catalogs/table resources are already loaded. */
-	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
-	int32 LoadAreaObjectAssets(const FSideScrollerStageConfig& Config, const TArray<FSideScrollerObjectSpawnRow>& Rows);
 
 	/** Category requests only read matching rows. Each returns an independent batch ID. */
 	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")

@@ -15,6 +15,15 @@ struct FSideScrollerObjectList
     TArray<TWeakObjectPtr<AActor>> Objects;
 };
 
+USTRUCT()
+struct FSideScrollerAreaSpawnList
+{
+    GENERATED_BODY()
+    
+    UPROPERTY(Transient)
+    TArray<FSideScrollerObjectSpawnRow> Rows;
+};
+
 /** Local world registry. This map is not replicated. */
 UCLASS(Blueprintable, ClassGroup = (SideScroller), meta = (PrioritizeCategories = "SideScroller"))
 class SIDESCROLLERRUNTIME_API ASideScrollerGameState : public AGameState
@@ -22,6 +31,11 @@ class SIDESCROLLERRUNTIME_API ASideScrollerGameState : public AGameState
     GENERATED_BODY()
 
 public:
+    bool InitializeStageObjects(FSideScrollerStageLoadResult&& Assets, const class USideScrollerAreaConfigDataAsset& Config, FString& OutError);
+    bool ActivateArea(int32 AreaIndex, FString& OutError);
+    void DeactivateArea();
+    void ClearStageObjects();
+    
     /** Loaded resources only. On failure the partial Actor is destroyed and OutError explains why. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Objects")
     AActor* SpawnObject(const FSideScrollerObjectSpawnRow& Row, const FSideScrollerStageLoadResult& Assets, FString& OutError);
@@ -49,7 +63,14 @@ public:
     void PruneInvalidObjects();
 
 private:
-    friend class USideScrollerAreaLoadSubsystem;
+    UPROPERTY(Transient)
+    TMap<int32, FSideScrollerAreaSpawnList> SpawnIndex;
+
+    UPROPERTY(Transient)
+    FSideScrollerStageLoadResult StageAssets;
+
+    bool bSwitchingAreas = false;
+    bool bClearRequested = false;
 
     UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Areas", meta = (AllowPrivateAccess = "true"))
     int32 CurrentAreaIndex = INDEX_NONE;

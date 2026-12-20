@@ -8,6 +8,7 @@
 #include "SSPrimaryDataAsset_Enemy.h"
 #include "SSPrimaryDataAsset_Gimmick.h"
 #include "SSPrimaryDataAsset_Trigger.h"
+#include "SideScrollerObject.h"
 #include "SideScrollerMeshControlComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -37,25 +38,6 @@ int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScr
     Batches[Id].bLoadCatalogsFromConfig = true;
     GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
         { BeginConfiguredLoad(Id); }));
-    return Id;
-}
-
-int32 USideScrollerAssetLoadSubsystem::LoadAreaObjectAssets(const FSideScrollerStageConfig& Config,
-    const TArray<FSideScrollerObjectSpawnRow>& Rows)
-{
-    const int32 Id = CreateBatch();
-    if (!Id)
-    {
-        return 0;
-    }
-    Batches[Id].PendingConfig = Config;
-    Batches[Id].PendingConfig.AreaConfig = nullptr;
-    Batches[Id].PendingConfig.ObjectSpawnTable.Reset();
-    Batches[Id].Result.SpawnRows = Rows;
-    Batches[Id].bRowsProvided = true;
-    Batches[Id].bLoadCatalogsFromConfig = true;
-    GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this,Id]
-        { BeginObjectLoad(Id); }));
     return Id;
 }
 
@@ -297,6 +279,11 @@ void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
         return;
     }
     Batch->Result.StageId = ResolvedId;
+    if (Batch->PendingConfig.AreaConfig && Batch->PendingConfig.ObjectSpawnTable.IsNull())
+    {
+        CompleteBatch(Id);
+        return;
+    }
     Batch->bLoadCatalogsFromConfig = true;
     BeginConfiguredLoad(Id);
 }
@@ -698,6 +685,9 @@ void USideScrollerAssetLoadSubsystem::TryCompletePrimaryGroups(int32 Id)
 void USideScrollerAssetLoadSubsystem::ShutdownBatches()
 {
     bShuttingDown = true;
-    for (auto& Pair : Batches) ClearBatchResources(Pair.Value);
+    for (auto& Pair : Batches)
+    {
+        ClearBatchResources(Pair.Value);
+    }
     Batches.Reset();
 }

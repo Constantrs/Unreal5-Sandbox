@@ -1,11 +1,98 @@
 #include "SideScrollerGameState.h"
 
+#include "SideScrollerAreaConfigDataAsset.h"
 #include "SideScrollerObject.h"
 #include "SideScrollerObjectComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "SideScrollerMeshControlComponent.h"
+
+bool ASideScrollerGameState::InitializeStageObjects(FSideScrollerStageLoadResult&& Assets, const USideScrollerAreaConfigDataAsset& Config, FString& OutError)
+{
+    OutError.Reset();
+    TMap<int32, FSideScrollerAreaSpawnList> Index;
+    for (const auto& Area : Config.Areas)
+    {
+        Index.Add(Area.AreaIndex);
+    }
+    for (const auto& Row : Assets.SpawnRows)
+    {
+        auto* List = Index.Find(Row.ObjectParam.AreaIndex);
+        if (!List || !Row.Transform.IsValid())
+        {
+            OutError = FString::Printf(TEXT("Object %d in area %d has an unknown AreaIndex or invalid Transform."), Row.ObjectInfo.Id, Row.ObjectParam.AreaIndex);
+            return false;
+        }
+        List->Rows.Add(Row);
+    }
+    Assets.SpawnRows.Empty();
+    StageAssets = MoveTemp(Assets);
+    SpawnIndex = MoveTemp(Index);
+    return true;
+}
+
+bool ASideScrollerGameState::ActivateArea(int32 AreaIndex, FString& OutError)
+{
+    OutError.Reset();
+    const auto* List = SpawnIndex.Find(AreaIndex);
+    if (!List || bSwitchingAreas)
+    {
+        OutError = TEXT("Invalid or reentrant area activation.");
+        return false;
+    }
+    if (CurrentAreaIndex == AreaIndex)
+    {
+        return true;
+    }
+    bSwitchingAreas = true;
+    bool bSuccess = true;
+    for (const auto& Row : List->Rows)
+    {
+        if (!SpawnObject(Row, StageAssets, OutError) || bClearRequested)
+        {
+            DestroyAreaObjects(AreaIndex);
+            bSuccess = false;
+            break;
+        }
+    }
+    if (bSuccess)
+    {
+        DeactivateArea();
+        CurrentAreaIndex = AreaIndex;
+    }
+    bSwitchingAreas = false;
+    if (bClearRequested)
+    {
+        ClearStageObjects();
+        return false;
+    }
+    return bSuccess;
+}
+
+void ASideScrollerGameState::DeactivateArea()
+{
+    if (CurrentAreaIndex != INDEX_NONE)
+    {
+        const int32 OldArea = CurrentAreaIndex;
+        CurrentAreaIndex = INDEX_NONE;
+        DestroyAreaObjects(OldArea);
+    }
+}
+
+void ASideScrollerGameState::ClearStageObjects()
+{
+    if (bSwitchingAreas)
+    {
+        bClearRequested = true;
+        return;
+    }
+    bClearRequested = false;
+    DeactivateArea();
+    SpawnIndex.Reset();
+    StageAssets = FSideScrollerStageLoadResult();
+}
+
 
 AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& Row,
     const FSideScrollerStageLoadResult& Assets, FString& OutError)
@@ -179,11 +266,6 @@ void ASideScrollerGameState::UnregisterObject(AActor* Object)
     }
 }
 
-void ASideScrollerGameState::PruneInvalidObjects()
-{
-    UnregisterObject(nullptr);
-}
-
 TArray<AActor*> ASideScrollerGameState::GetObjectsByCategory(ESideScrollerCategory Category)
 {
     PruneInvalidObjects();
@@ -199,6 +281,11 @@ TArray<AActor*> ASideScrollerGameState::GetObjectsByCategory(ESideScrollerCatego
         }
     }
     return Result;
+}
+
+void ASideScrollerGameState::PruneInvalidObjects()
+{
+    UnregisterObject(nullptr);
 }
 
 

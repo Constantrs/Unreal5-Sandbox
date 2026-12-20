@@ -15,10 +15,14 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerAreaConfig
 	int32 AreaIndex = 0;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area")
-	TSoftObjectPtr<UWorld> Level;
+	TSoftObjectPtr<UWorld> PrimaryLevel;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area")
-	TArray<int32> AdjacentAreas;
+	TArray<TSoftObjectPtr<UWorld>> GroupSubLevels;
+
+	/** Additional visible areas. Direct entries only, no symmetry or recursion. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area")
+	TArray<int32> ResidentAreas;
 };
 
 UCLASS(BlueprintType)

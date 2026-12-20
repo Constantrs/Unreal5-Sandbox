@@ -2,7 +2,8 @@
 
 const FSideScrollerAreaConfig* USideScrollerAreaConfigDataAsset::FindArea(int32 AreaIndex) const
 {
-    return Areas.FindByPredicate([AreaIndex](const FSideScrollerAreaConfig& Area) { return Area.AreaIndex == AreaIndex; });
+    return Areas.FindByPredicate([AreaIndex](const FSideScrollerAreaConfig& Area)
+        { return Area.AreaIndex == AreaIndex; });
 }
 
 TArray<int32> USideScrollerAreaConfigDataAsset::GetRequiredAreas(int32 AreaIndex) const
@@ -11,7 +12,10 @@ TArray<int32> USideScrollerAreaConfigDataAsset::GetRequiredAreas(int32 AreaIndex
     if (const FSideScrollerAreaConfig* Area = FindArea(AreaIndex))
     {
         Result.Add(AreaIndex);
-        for (int32 Neighbor : Area->AdjacentAreas) Result.AddUnique(Neighbor);
+        for (int32 Resident : Area->ResidentAreas)
+        {
+            Result.AddUnique(Resident);
+        }
     }
     return Result;
 }
@@ -20,17 +24,27 @@ bool USideScrollerAreaConfigDataAsset::Validate(FString& OutError) const
 {
     OutError.Reset();
     TSet<int32> Ids;
-    TSet<FString> Maps;
+    TSet<FName> Maps;
     for (const auto& Area : Areas)
     {
-        const FString Map = Area.Level.ToSoftObjectPath().GetLongPackageName();
-        if (Area.AreaIndex < 0 || Ids.Contains(Area.AreaIndex) || Map.IsEmpty() || Maps.Contains(Map))
+        if (Area.AreaIndex < 0 || Ids.Contains(Area.AreaIndex))
         {
-            OutError = TEXT("Areas require unique nonnegative AreaIndex and unique, assigned sublevel maps.");
+            OutError = TEXT("AreaIndex must be unique and nonnegative.");
             return false;
         }
         Ids.Add(Area.AreaIndex);
-        Maps.Add(Map);
+        auto Levels = Area.GroupSubLevels;
+        Levels.Add(Area.PrimaryLevel);
+        for (const auto& Level : Levels)
+        {
+            const FName Package(*Level.ToSoftObjectPath().GetLongPackageName());
+            if (Package.IsNone() || Maps.Contains(Package))
+            {
+                OutError = FString::Printf(TEXT("Area %d requires assigned, globally unique sublevels: %s"), Area.AreaIndex, *Level.ToString());
+                return false;
+            }
+            Maps.Add(Package);
+        }
     }
     if (!Ids.Contains(InitialAreaIndex) || !FMath::IsFinite(UnloadDelay) || UnloadDelay < 0 ||
         !FMath::IsFinite(LoadTimeout) || LoadTimeout <= 0)
@@ -38,30 +52,19 @@ bool USideScrollerAreaConfigDataAsset::Validate(FString& OutError) const
         OutError = TEXT("InitialAreaIndex must exist, UnloadDelay must be nonnegative and LoadTimeout must be positive.");
         return false;
     }
-    for (const auto& Area : Areas)
-    {
-        TSet<int32> Neighbors;
-        for (int32 Neighbor : Area.AdjacentAreas)
+        for (const auto& Area : Areas)
         {
-            const auto* Other = FindArea(Neighbor);
-            if (Neighbor == Area.AreaIndex || Neighbors.Contains(Neighbor) || !Other)
+            TSet<int32> Residents;
+            for (int32 Resident : Area.ResidentAreas)
             {
-                OutError = FString::Printf(TEXT("Area %d connections must be unique, valid and symmetric."), Area.AreaIndex);
-                return false;
+                const auto* Other = FindArea(Resident);
+                if (Resident == Area.AreaIndex || Residents.Contains(Resident) || !Other)
+                {
+                    OutError = FString::Printf(TEXT("Area %d ResidentAreas must be unique, valid and exclude self."), Area.AreaIndex);
+                    return false;
+                }
+                Residents.Add(Resident);
             }
-            Neighbors.Add(Neighbor);
         }
-    }
-    // Reject unreachable regions rather than silently never loading a configuration entry.
-    TArray<int32> Open{ InitialAreaIndex };
-    TSet<int32> Visited;
-    while (!Open.IsEmpty())
-    {
-        const int32 Id = Open.Pop();
-        if (Visited.Contains(Id)) continue;
-        Visited.Add(Id);
-        Open.Append(FindArea(Id)->AdjacentAreas);
-    }
-    if (Visited.Num() != Areas.Num()) { OutError = TEXT("Area graph contains unreachable regions."); return false; }
     return true;
 }
