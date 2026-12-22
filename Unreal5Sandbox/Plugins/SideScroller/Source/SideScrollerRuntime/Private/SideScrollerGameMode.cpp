@@ -19,7 +19,8 @@ ASideScrollerGameMode::ASideScrollerGameMode()
 void ASideScrollerGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
-    USideScrollerStageConfigAsset::ParseStageOptions(Options, StageId, StageOptionError);
+    USideScrollerStageConfigAsset::ParseStageOptions(Options, StageOptions, StageOptionError);
+    StageId = StageOptions.StageId;
     UE_LOG(LogSideScrollerGameMode, Display, TEXT("StageId=%s"), *StageId.ToString());
 }
 
@@ -127,6 +128,12 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         return;
     }
     StageId = ResolvedId;
+    StageOptions.StageId = StageId;
+    if (Config.AreaConfig.IsNull() && StageOptions.AreaIndex != INDEX_NONE)
+    {
+        FailObjectLoading(TEXT("AreaIndex requires an AreaConfig."));
+        return;
+    }
     if (!Config.AreaConfig.IsNull())
     {
         auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
@@ -139,7 +146,7 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         Areas->OnAreaFailed.AddUniqueDynamic(this, &ASideScrollerGameMode::HandleAreaFailed);
         Areas->OnStreamingStopped.AddUniqueDynamic(this, &ASideScrollerGameMode::HandleAreaStreamingStopped);
         LoadState = ESideScrollerLoadState::LoadingStageConfig;
-        if (!Areas->StartStreaming(Config.AreaConfig,Error))
+        if (!Areas->StartStreaming(Config.AreaConfig, StageOptions.AreaIndex,Error))
         {
             FailObjectLoading(Error);
             return;
@@ -303,7 +310,7 @@ void ASideScrollerGameMode::UpdateLoadingProgress()
         FailObjectLoading(TEXT("Asset request was released before completion."));
         return;
     }
-    if (auto* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>())
+    if (ULoadingScreenSubsystem* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>())
     {
         const float Assets = Loader->GetLoadProgress(AssetLoadRequestId);
         const float Maps = bUsingAreaStreaming ? GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>()->GetInitialLoadProgress() : Assets;
@@ -421,6 +428,7 @@ void ASideScrollerGameMode::HandleAreaActivated(int32 AreaIndex)
     {
         return;
     }
+    StageOptions.AreaIndex = AreaIndex;
     LoadState = ESideScrollerLoadState::Ready;
     GetWorldTimerManager().ClearTimer(LoadProgressTimer);
     OnObjectsReady();

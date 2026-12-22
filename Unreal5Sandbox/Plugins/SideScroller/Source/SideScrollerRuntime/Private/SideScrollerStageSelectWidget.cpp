@@ -66,6 +66,14 @@ int32 USideScrollerStageSelectWidget::GetCurrentPageIndex() const
     return SelectedIndex == INDEX_NONE ? INDEX_NONE : SelectedIndex / StagesPerPage;
 }
 
+void USideScrollerStageSelectWidget::ShowOptions(FName PlayerName, int32 AreaIndex, bool bSelectArea)
+{
+    OptionPlayer = PlayerName;
+    OptionArea = AreaIndex;
+    bAreaFocused = bSelectArea;
+    RefreshPage();
+}
+
 void USideScrollerStageSelectWidget::SetStatusMessage(const FText& Message)
 {
     StatusMessage = Message;
@@ -114,11 +122,14 @@ void USideScrollerStageSelectWidget::BuildWidgetTree()
         RowSlot->SetVerticalAlignment(VAlign_Center);
         StageLabels.Add(Label);
     }
+    PlayerLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("PlayerLabel"));
+    AreaLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("AreaLabel"));
+    Layout->AddChildToVerticalBox(PlayerLabel)->SetPadding(FMargin(0, 8, 0, 2));
+    Layout->AddChildToVerticalBox(AreaLabel);
     PageLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("PageLabel"));
     Layout->AddChildToVerticalBox(PageLabel)->SetPadding(FMargin(0, 8, 0, 4));
 
-    UTextBlock* Help = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Help"));
-    Help->SetText(LOCTEXT("Help", "↑ / ↓ カーソル移動    Enter 決定    Esc 終了"));
+    Help = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Help"));
     Layout->AddChildToVerticalBox(Help);
     StatusLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("StatusLabel"));
     StatusLabel->SetAutoWrapText(true);
@@ -129,6 +140,18 @@ void USideScrollerStageSelectWidget::BuildWidgetTree()
 void USideScrollerStageSelectWidget::RefreshPage()
 {
     if (!StageList) return;
+    const bool bOptions = !OptionPlayer.IsNone();
+    PlayerLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    AreaLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    if (bOptions)
+    {
+        PlayerLabel->SetText(FText::FromString(FString::Printf(TEXT("%s プレイヤーキャラ：◀ %s ▶"), bAreaFocused ? TEXT("  ") : TEXT(">"), *OptionPlayer.ToString())));
+        AreaLabel->SetText(OptionArea == INDEX_NONE ? LOCTEXT("NoArea", "   開始エリアID：未選択") :
+            FText::FromString(FString::Printf(TEXT("%s 開始エリアID：◀ %d ▶"), bAreaFocused ? TEXT(">") : TEXT("  "), OptionArea)));
+        AreaLabel->SetIsEnabled(OptionArea != INDEX_NONE);
+    }
+    Help->SetText(bOptions ? LOCTEXT("OptionsHelp", "↑ / ↓ カーソル移動  ← / → 変更  Enter 開始  Esc 終了") :
+        LOCTEXT("Help", "↑ / ↓ カーソル移動  Enter 開始  Esc 終了"));
     const int32 PageIndex = GetCurrentPageIndex();
     const int32 First = PageIndex == INDEX_NONE ? 0 : PageIndex * StagesPerPage;
     for (int32 RowIndex = 0; RowIndex < StageLabels.Num(); ++RowIndex)
@@ -141,8 +164,9 @@ void USideScrollerStageSelectWidget::RefreshPage()
             continue;
         }
         const bool bSelected = Index == SelectedIndex;
-        Label->SetText(FText::Format(LOCTEXT("StageItem", "{0}{1}"), FText::FromString(bSelected ? TEXT(">  ") : TEXT("   ")),
-            FText::FromName(Stages[Index].StageId)));
+        Label->SetText(FText::Format(LOCTEXT("StageItem", "{0}{1}"),
+            FText::FromString(bSelected ? (bOptions ? TEXT("●  ") : TEXT(">  ")) : TEXT("   ")),
+            FText::FromName(Stages[Index].StageName.IsNone() ? Stages[Index].StageId : Stages[Index].StageName)));
         Label->SetColorAndOpacity(FSlateColor(bSelected ? FLinearColor::Yellow : FLinearColor::White));
     }
     PageLabel->SetText(FText::Format(LOCTEXT("Page", "現ページ {0} / {1}    ステージ総数 {2}"),

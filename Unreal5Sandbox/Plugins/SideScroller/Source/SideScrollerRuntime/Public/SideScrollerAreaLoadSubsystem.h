@@ -52,7 +52,7 @@ class SIDESCROLLERRUNTIME_API USideScrollerAreaLoadSubsystem : public UWorldSubs
 public:
     /** All maps must already be configured as initially unloaded Blueprint sublevels. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Areas")
-    bool StartStreaming(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, FString& OutError);
+    bool StartStreaming(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, int32 StartAreaIndex, FString& OutError);
 
     /** Request before crossing the boundary; current area changes only after activation succeeds. */
     UFUNCTION(BlueprintCallable, Category = "SideScroller|Areas")
@@ -118,6 +118,7 @@ private:
 	
 	bool bActivationEnabled = true;
     FTimerHandle UpdateTimer;
+	int32 InitialAreaOverride = INDEX_NONE;
     int32 CurrentAreaIndex = INDEX_NONE;
     int32 PendingAreaIndex = INDEX_NONE;
     bool bRunning = false;

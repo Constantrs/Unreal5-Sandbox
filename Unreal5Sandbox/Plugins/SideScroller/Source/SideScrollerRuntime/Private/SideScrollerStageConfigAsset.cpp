@@ -3,6 +3,53 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
+FString USideScrollerStageConfigAsset::BuildStageOptions(const FSideScrollerStageOptions& Options)
+{
+    FString Result = BuildStageOptions(Options.StageId);
+    if (Options.PlayerCharaID != INDEX_NONE)
+    {
+        Result += FString::Printf(TEXT("?PlayerCharaID=%d"), Options.PlayerCharaID);
+    }
+    if (Options.AreaIndex != INDEX_NONE)
+    {
+        Result += FString::Printf(TEXT("?AreaIndex=%d"), Options.AreaIndex);
+    }
+    return Result;
+}
+
+bool USideScrollerStageConfigAsset::ParseStageOptions(const FString& Options, FSideScrollerStageOptions& OutOptions,
+    FString& OutError)
+{
+    OutOptions = FSideScrollerStageOptions();
+    auto ReadIndex = [&](const TCHAR* Key, int32& Value)
+    {
+        if (!UGameplayStatics::HasOption(Options, Key))
+        {
+            return true;
+        }
+        const FString Text = UGameplayStatics::ParseOption(Options, Key);
+        int64 Parsed = 0;
+        for (TCHAR Digit : Text)
+        {
+            if (Digit < '0' || Digit > '9' || (Parsed = Parsed * 10 + (Digit - '0')) > MAX_int32)
+            {
+                OutError = FString::Printf(TEXT("Invalid %s option: %s"), Key, *Text);
+                return false;
+            }
+        }
+        if (Text.IsEmpty())
+        {
+            OutError = FString::Printf(TEXT("Empty %s option."), Key);
+            return false;
+        }
+        Value = static_cast<int32>(Parsed);
+        return true;
+    };
+    return ParseStageOptions(Options, OutOptions.StageId, OutError) &&
+           ReadIndex(TEXT("PlayerCharaID"), OutOptions.PlayerCharaID) &&
+           ReadIndex(TEXT("AreaIndex"), OutOptions.AreaIndex);
+}
+
 FString USideScrollerStageConfigAsset::BuildStageOptions(FName Id)
 {
     return TEXT("StageId=") + Id.ToString();
@@ -70,7 +117,7 @@ bool USideScrollerStageConfigAsset::ResolveStage(FName RequestedId, const FStrin
     
     if (!Config->AreaConfig.IsNull() && Config->ObjectSpawnTable.IsNull())
     {
-        OutError = FString::Printf(TEXT("StageId %s needs an Object Spawn Table soft reference."), *OutId.ToString());
+        OutError = FString::Printf(TEXT("No StageId was supplied and no StageConfigs Level matches this map."));
         return false;
     }
     OutConfig = *Config;

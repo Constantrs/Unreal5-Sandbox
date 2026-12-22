@@ -11,6 +11,21 @@ class USSDataAsset_TriggerCatalog;
 class USideScrollerAreaConfigDataAsset;
 
 USTRUCT(BlueprintType)
+struct SIDESCROLLERRUNTIME_API FSideScrollerStageOptions
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	FName StageId = NAME_None;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 PlayerCharaID = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 AreaIndex = INDEX_NONE;
+};
+
+USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 {
 	GENERATED_BODY()
@@ -52,6 +67,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (TitleProperty = "StageId"))
 	TArray<FSideScrollerStageConfig> Stages;
 
+	static FString BuildStageOptions(const FSideScrollerStageOptions& Options);
+	static bool ParseStageOptions(const FString& Options, FSideScrollerStageOptions& OutOptions, FString& OutError);
+	
 	static FString BuildStageOptions(FName Id);
 	static bool ParseStageOptions(const FString& Options, FName& OutId, FString& OutError);
 	

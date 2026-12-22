@@ -52,6 +52,9 @@ protected:
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     FName StageId;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
+    FSideScrollerStageOptions StageOptions;
     
     virtual void OnObjectsReady();
     virtual void OnObjectsLoadFailed(const FString& Reason);

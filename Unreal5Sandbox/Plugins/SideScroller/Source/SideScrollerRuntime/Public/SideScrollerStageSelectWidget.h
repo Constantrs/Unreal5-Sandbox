@@ -41,6 +41,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Stage Select")
     int32 GetCurrentPageIndex() const;
 
+    void ShowOptions(FName PlayerName, int32 AreaIndex, bool bSelectArea);
     void SetStatusMessage(const FText& Message);
 
 protected:
@@ -68,6 +69,18 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UTextBlock> StatusLabel;
 
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> PlayerLabel;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> AreaLabel;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> Help;
+
+    FName OptionPlayer;
+    int32 OptionArea = INDEX_NONE;
+    bool bAreaFocused = false;
     int32 SelectedIndex = INDEX_NONE;
     FText StatusMessage;
 };

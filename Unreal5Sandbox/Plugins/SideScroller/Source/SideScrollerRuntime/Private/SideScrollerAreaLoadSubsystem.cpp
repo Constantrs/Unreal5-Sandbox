@@ -6,7 +6,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
-bool USideScrollerAreaLoadSubsystem::StartStreaming(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, FString& OutError)
+bool USideScrollerAreaLoadSubsystem::StartStreaming(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, int32 StartAreaIndex, FString& OutError)
 {
     OutError.Reset();
     if (bRunning || bUpdating || bEndingPlay || Config.IsNull()  || !GetWorld())
@@ -15,6 +15,7 @@ bool USideScrollerAreaLoadSubsystem::StartStreaming(TSoftObjectPtr<USideScroller
         return false;
     }
     const uint64 Session = ++SessionId;
+    InitialAreaOverride = StartAreaIndex;
     bRunning = true;
     bStopRequested = false;
     AreaConfigHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(
@@ -81,6 +82,7 @@ void USideScrollerAreaLoadSubsystem::StopStreaming()
     }
     Areas.Reset();
     Configuration = nullptr;
+    InitialAreaOverride = INDEX_NONE;
     CurrentAreaIndex = PendingAreaIndex = INDEX_NONE;
     ActivateObjects.Unbind();
     bActivationEnabled = true;
@@ -172,6 +174,12 @@ bool USideScrollerAreaLoadSubsystem::StartConfiguredLevels(USideScrollerAreaConf
     {
         return false;
     }
+    const int32 StartIndex = InitialAreaOverride == INDEX_NONE ? Config->InitialAreaIndex : InitialAreaOverride;
+    if (!Config->FindArea(StartIndex))
+    {
+        OutError = FString::Printf(TEXT("Unknown start AreaIndex=%d."), StartIndex);
+        return false;
+    }
     TMap<int32, FSideScrollerAreaRuntime> NewAreas;
     for (const auto& Entry : Config->Areas)
     {
@@ -192,7 +200,7 @@ bool USideScrollerAreaLoadSubsystem::StartConfiguredLevels(USideScrollerAreaConf
     }
     Configuration = Config;
     Areas = MoveTemp(NewAreas);
-    PendingAreaIndex = Config->InitialAreaIndex;
+    PendingAreaIndex = StartIndex;
     for (int32 Index : Config->GetRequiredAreas(PendingAreaIndex))
     {
         BeginAreaLoad(Areas[Index]);
