@@ -66,11 +66,12 @@ int32 USideScrollerStageSelectWidget::GetCurrentPageIndex() const
     return SelectedIndex == INDEX_NONE ? INDEX_NONE : SelectedIndex / StagesPerPage;
 }
 
-void USideScrollerStageSelectWidget::ShowOptions(FName PlayerName, int32 AreaIndex, bool bSelectArea)
+void USideScrollerStageSelectWidget::ShowOptions(FName PlayerName, FName ModeName, int32 AreaIndex, ESideScrollerStageSelectState Focus)
 {
     OptionPlayer = PlayerName;
     OptionArea = AreaIndex;
-    bAreaFocused = bSelectArea;
+    OptionMode = ModeName;
+    OptionFocus = Focus;
     RefreshPage();
 }
 
@@ -123,8 +124,10 @@ void USideScrollerStageSelectWidget::BuildWidgetTree()
         StageLabels.Add(Label);
     }
     PlayerLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("PlayerLabel"));
+    ModeLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ModeLabel"));
     AreaLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("AreaLabel"));
     Layout->AddChildToVerticalBox(PlayerLabel)->SetPadding(FMargin(0, 8, 0, 2));
+    Layout->AddChildToVerticalBox(ModeLabel);
     Layout->AddChildToVerticalBox(AreaLabel);
     PageLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("PageLabel"));
     Layout->AddChildToVerticalBox(PageLabel)->SetPadding(FMargin(0, 8, 0, 4));
@@ -142,12 +145,16 @@ void USideScrollerStageSelectWidget::RefreshPage()
     if (!StageList) return;
     const bool bOptions = !OptionPlayer.IsNone();
     PlayerLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    ModeLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     AreaLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     if (bOptions)
     {
-        PlayerLabel->SetText(FText::FromString(FString::Printf(TEXT("%s プレイヤーキャラ：◀ %s ▶"), bAreaFocused ? TEXT("  ") : TEXT(">"), *OptionPlayer.ToString())));
+        PlayerLabel->SetText(FText::FromString(FString::Printf(TEXT("%s プレイヤーキャラ：◀ %s ▶"),OptionFocus == ESideScrollerStageSelectState::PlayerSelect ? TEXT(">") : TEXT("  "), *OptionPlayer.ToString())));
+        ModeLabel->SetText(OptionMode.IsNone() ? LOCTEXT("NoMode", "   モード：未選択") :
+          FText::FromString(FString::Printf(TEXT("%s ゲームモード：◀ %s ▶"), OptionFocus == ESideScrollerStageSelectState::GameModeSelect ? TEXT(">") : TEXT("  "), *OptionMode.ToString())));
+        ModeLabel->SetIsEnabled(!OptionMode.IsNone());
         AreaLabel->SetText(OptionArea == INDEX_NONE ? LOCTEXT("NoArea", "   開始エリアID：未選択") :
-            FText::FromString(FString::Printf(TEXT("%s 開始エリアID：◀ %d ▶"), bAreaFocused ? TEXT(">") : TEXT("  "), OptionArea)));
+            FText::FromString(FString::Printf(TEXT("%s 開始エリアID：◀ %d ▶"), OptionFocus == ESideScrollerStageSelectState::AreaSelect ?  TEXT(">") : TEXT("  "), OptionArea)));
         AreaLabel->SetIsEnabled(OptionArea != INDEX_NONE);
     }
     Help->SetText(bOptions ? LOCTEXT("OptionsHelp", "↑ / ↓ カーソル移動  ← / → 変更  Enter 開始  Esc 終了") :

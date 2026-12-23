@@ -8,6 +8,16 @@
 class UTextBlock;
 class UVerticalBox;
 
+enum class ESideScrollerStageSelectState : uint8
+{
+    StageSelect,
+    LoadingOptions,
+    PlayerSelect,
+    GameModeSelect,
+    AreaSelect,
+    OpeningLevel
+};
+
 /** Native UMG widget. Owns a VerticalBox with exactly 20 reusable row widgets. */
 UCLASS(BlueprintType, Blueprintable)
 class SIDESCROLLERRUNTIME_API USideScrollerStageSelectWidget : public UUserWidget
@@ -41,7 +51,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Stage Select")
     int32 GetCurrentPageIndex() const;
 
-    void ShowOptions(FName PlayerName, int32 AreaIndex, bool bSelectArea);
+    void ShowOptions(FName PlayerName, FName ModeName, int32 AreaIndex, ESideScrollerStageSelectState Focus);
     void SetStatusMessage(const FText& Message);
 
 protected:
@@ -78,9 +88,11 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UTextBlock> Help;
 
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> ModeLabel;
+    FName OptionMode;
     FName OptionPlayer;
     int32 OptionArea = INDEX_NONE;
-    bool bAreaFocused = false;
+    ESideScrollerStageSelectState OptionFocus = ESideScrollerStageSelectState::StageSelect;
     int32 SelectedIndex = INDEX_NONE;
     FText StatusMessage;
 };

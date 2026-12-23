@@ -21,7 +21,10 @@ void ASideScrollerGameMode::InitGame(const FString& MapName, const FString& Opti
     Super::InitGame(MapName, Options, ErrorMessage);
     USideScrollerStageConfigAsset::ParseStageOptions(Options, StageOptions, StageOptionError);
     StageId = StageOptions.StageId;
-    UE_LOG(LogSideScrollerGameMode, Display, TEXT("StageId=%s"), *StageId.ToString());
+    UE_LOG(LogSideScrollerGameMode, Display, TEXT("StageId=%s PlayerCharaID=%d AreaIndex=%d"),
+        *StageId.ToString(),
+        StageOptions.PlayerCharaID,
+        StageOptions.AreaIndex);
 }
 
 ESideScrollerLoadState ASideScrollerGameMode::GetLoadState() const
@@ -129,6 +132,15 @@ void ASideScrollerGameMode::StartStageConfigLoading()
     }
     StageId = ResolvedId;
     StageOptions.StageId = StageId;
+    FSideScrollerGameModeEntry SelectedMode;
+    if (!Config.ResolveGameMode(StageOptions.GameModeID, SelectedMode, Error))
+    {
+        FailObjectLoading(Error);
+        return;
+    }
+    StageOptions.GameModeID = SelectedMode.GameModeID;
+    UE_LOG(LogSideScrollerGameMode, Display, TEXT("Stage %s GameMode=%d SpawnTable=%s"),
+        *StageId.ToString(), StageOptions.GameModeID, *SelectedMode.ObjectSpawnTable.ToString());
     if (Config.AreaConfig.IsNull() && StageOptions.AreaIndex != INDEX_NONE)
     {
         FailObjectLoading(TEXT("AreaIndex requires an AreaConfig."));

@@ -18,9 +18,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogSideScrollerStageSelect, Log, All);
 
 ASideScrollerStageSelectController::ASideScrollerStageSelectController()
 {
-    auto& DefaultPlayer = PlayerOptions.AddDefaulted_GetRef();
-    DefaultPlayer.PlayerName = TEXT("Soldier");
-    DefaultPlayer.PlayerCharaID = 1;
     StageSelectWidgetClass = USideScrollerStageSelectWidget::StaticClass();
 }
 
@@ -81,9 +78,23 @@ void ASideScrollerStageSelectController::MoveCursor(int32 Direction)
     {
         StageSelectWidget->MoveSelection(Direction);
     }
-    else if (!AvailableAreaIndices.IsEmpty() && (MenuState == EMenuState::PlayerSelect || MenuState == EMenuState::AreaSelect))
+    else
     {
-        MenuState = MenuState == EMenuState::PlayerSelect ? EMenuState::AreaSelect : EMenuState::PlayerSelect;
+        TArray<EMenuState, TInlineAllocator<3>> Rows{EMenuState::PlayerSelect};
+        if (!AvailableModes.IsEmpty())
+        {
+            Rows.Add(EMenuState::GameModeSelect);
+        }
+        if (!AvailableAreaIndices.IsEmpty())
+        {
+            Rows.Add(EMenuState::AreaSelect);
+        }
+        const int32 Current = Rows.IndexOfByKey(MenuState);
+        if (Current == INDEX_NONE)
+        {
+            return;
+        }
+        MenuState = Rows[(Current + Direction + Rows.Num()) % Rows.Num()];
         RefreshOptions();
     }
 }
@@ -104,6 +115,10 @@ void ASideScrollerStageSelectController::ChangeValue(int32 Direction)
     {
         PlayerIndex = (PlayerIndex + Direction + PlayerOptions.Num()) % PlayerOptions.Num();
     }
+    else if (MenuState == EMenuState::GameModeSelect && !AvailableModes.IsEmpty())
+    {
+        ModeCursor = (ModeCursor + Direction + AvailableModes.Num()) % AvailableModes.Num();
+    }
     else if (MenuState == EMenuState::AreaSelect && !AvailableAreaIndices.IsEmpty())
     {
         AreaCursor = (AreaCursor + Direction + AvailableAreaIndices.Num()) % AvailableAreaIndices.Num();
@@ -118,8 +133,9 @@ void ASideScrollerStageSelectController::ChangeValue(int32 Direction)
 void ASideScrollerStageSelectController::RefreshOptions()
 {
     StageSelectWidget->ShowOptions(PlayerOptions[PlayerIndex].PlayerName,
-       AvailableAreaIndices.IsValidIndex(AreaCursor) ? AvailableAreaIndices[AreaCursor] : INDEX_NONE,
-       MenuState == EMenuState::AreaSelect);
+        AvailableModes.IsValidIndex(ModeCursor) ? AvailableModes[ModeCursor].GameModeName : NAME_None,
+        AvailableAreaIndices.IsValidIndex(AreaCursor) ? AvailableAreaIndices[AreaCursor] : INDEX_NONE,
+        MenuState);
 }
 
 void ASideScrollerStageSelectController::BeginOptions(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config)
@@ -186,6 +202,8 @@ void ASideScrollerStageSelectController::ReturnToStages()
 {
     ++OptionsVersion;
     MenuState = EMenuState::StageSelect;
+    ModeCursor = INDEX_NONE;
+    AvailableModes.Reset();
     if (AreaConfigHandle)
     {
         AreaConfigHandle->CancelHandle();
@@ -195,7 +213,7 @@ void ASideScrollerStageSelectController::ReturnToStages()
     AreaCursor = INDEX_NONE;
     if (StageSelectWidget)
     {
-        StageSelectWidget->ShowOptions(NAME_None, INDEX_NONE, false);
+        StageSelectWidget->ShowOptions(NAME_None, NAME_None, INDEX_NONE, MenuState);
         StageSelectWidget->SetStatusMessage(FText::GetEmpty());
     }
 }
@@ -219,6 +237,16 @@ void ASideScrollerStageSelectController::ConfirmStage()
     }
     if (MenuState == EMenuState::StageSelect)
     {
+        FString Error;
+        FSideScrollerGameModeEntry DefaultMode;
+        if (!Selected.ResolveGameMode(INDEX_NONE, DefaultMode, Error))
+        {
+            UE_LOG(LogSideScrollerStageSelect, Error, TEXT("%s"), *Error);
+            StageSelectWidget->SetStatusMessage(FText::FromString(Error));
+            return;
+        }
+        AvailableModes = Selected.GameModes;
+        ModeCursor = 0;
         BeginOptions(Selected.AreaConfig);
         return;
     }
@@ -227,10 +255,10 @@ void ASideScrollerStageSelectController::ConfirmStage()
     FSideScrollerStageOptions Selection;
     Selection.StageId = Selected.StageId;
     Selection.PlayerCharaID = PlayerOptions[PlayerIndex].PlayerCharaID;
+    Selection.GameModeID = AvailableModes.IsValidIndex(ModeCursor) ? AvailableModes[ModeCursor].GameModeID : INDEX_NONE;
     Selection.AreaIndex = AvailableAreaIndices.IsValidIndex(AreaCursor) ? AvailableAreaIndices[AreaCursor] : INDEX_NONE;
-    const FString Options = USideScrollerStageConfigAsset::BuildStageOptions(StageSelectWidget->GetSelectedStageId());
+    const FString Options = USideScrollerStageConfigAsset::BuildStageOptions(Selection);
     UGameplayStatics::OpenLevel(this, FName(*Level), true, Options);
-    //UGameplayStatics::OpenLevel(this, FName(*Level), true);
 }
 
 void ASideScrollerStageSelectController::ExitGame()

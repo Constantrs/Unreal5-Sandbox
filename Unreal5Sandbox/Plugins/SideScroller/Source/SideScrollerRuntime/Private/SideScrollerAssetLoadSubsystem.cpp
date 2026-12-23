@@ -25,7 +25,7 @@ int32 USideScrollerAssetLoadSubsystem::LoadStageAssets(USideScrollerStageConfigA
     return Id;
 }
 
-int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config)
+int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config, const FSideScrollerGameModeEntry& Mode)
 {
     const int32 Id = CreateBatch();
     if (!Id)
@@ -200,68 +200,6 @@ int32 USideScrollerAssetLoadSubsystem::CreateBatch()
     return Id;
 }
 
-void USideScrollerAssetLoadSubsystem::ClearBatchResources(FSideScrollerAssetLoadBatch& Batch)
-{
-    for (TSharedPtr<FStreamableHandle>* Handle : { &Batch.ConfigHandle, &Batch.CatalogsHandle })
-    {
-        if (Handle->IsValid())
-        {
-            if (!(*Handle)->HasLoadCompleted()) (*Handle)->CancelHandle();
-            else (*Handle)->ReleaseHandle();
-            Handle->Reset();
-        }
-    }
-    // AssetManager owns primary handles; another batch may share the same request.
-    Batch.EnemyHandle.Reset();
-    Batch.GimmickHandle.Reset();
-    Batch.TriggerHandle.Reset();
-    for (const FPrimaryAssetId& AssetId : Batch.OwnedPrimaryIds)
-    {
-        int32* Users = PrimaryAssetUsers.Find(AssetId);
-        if (Users && --(*Users) == 0)
-        {
-            PrimaryAssetUsers.Remove(AssetId);
-            UAssetManager::Get().UnloadPrimaryAsset(AssetId);
-        }
-    }
-    Batch.OwnedPrimaryIds.Reset();
-    Batch.EnemyPrimaryIds.Reset();
-    Batch.GimmickPrimaryIds.Reset();
-    Batch.TriggerPrimaryIds.Reset();
-    Batch.Result = FSideScrollerStageLoadResult();
-    Batch.PendingConfig = FSideScrollerStageConfig();
-    Batch.Configs = nullptr;
-    Batch.EnemyIds.Reset();
-    Batch.GimmickIds.Reset();
-    Batch.TriggerIds.Reset();
-}
-
-void USideScrollerAssetLoadSubsystem::CompleteBatch(int32 Id)
-{
-    FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
-    if (!Batch || bShuttingDown)
-    {
-        return;
-    }
-    Batch->State = ESideScrollerAssetLoadState::Ready;
-    // All handles stay active until the owner explicitly releases this batch.
-    OnBatchReady.Broadcast(Id);
-}
-
-void USideScrollerAssetLoadSubsystem::FailBatch(int32 Id, const FString& Reason)
-{
-    FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
-    if (!Batch || bShuttingDown)
-    {
-        return;
-    }
-    const FString Error = Reason; // Caller may pass data owned by this batch.
-    Batch->State = ESideScrollerAssetLoadState::Failed;
-    Batch->Error = Error;
-    ClearBatchResources(*Batch);
-    OnBatchFailed.Broadcast(Id, Error);
-}
-
 void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
 {
     FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
@@ -278,9 +216,9 @@ void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
         return;
     }
     Batch->Result.StageId = ResolvedId;
-    if (Batch->PendingConfig.AreaConfig.IsNull()  && Batch->PendingConfig.ObjectSpawnTable.IsNull())
+    if (!Batch->PendingConfig.ResolveGameMode(INDEX_NONE, Batch->PendingMode, Error))
     {
-        CompleteBatch(Id);
+        FailBatch(Id, Error);
         return;
     }
     Batch->bLoadCatalogsFromConfig = true;
@@ -294,14 +232,19 @@ void USideScrollerAssetLoadSubsystem::BeginConfiguredLoad(int32 Id)
     {
         return;
     }
-    if (Batch->PendingConfig.ObjectSpawnTable.IsNull())
+    if (Batch->PendingConfig.GameModes.IsEmpty())
+    {
+        FailBatch(Id, FString::Printf(TEXT("Stage %s: GameModes is empty. Configure at least one game mode."), *Batch->PendingConfig.StageId.ToString()));
+        return;
+    }
+    if (Batch->PendingMode.ObjectSpawnTable.IsNull())
     {
         FailBatch(Id, TEXT("Object Spawn Table is not assigned."));
         return;
     }
     Batch->State = ESideScrollerAssetLoadState::LoadingStageConfig;
     TArray<FSoftObjectPath> Paths;
-    Paths.AddUnique(Batch->PendingConfig.ObjectSpawnTable.ToSoftObjectPath());
+    Paths.AddUnique(Batch->PendingMode.ObjectSpawnTable.ToSoftObjectPath());
     Batch->ConfigHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(Paths,
         FStreamableDelegate::CreateWeakLambda(this, [this, Id] { OnConfigLoaded(Id); }));
     if (!Batch->ConfigHandle)
@@ -317,7 +260,7 @@ void USideScrollerAssetLoadSubsystem::OnConfigLoaded(int32 Id)
     {
         return;
     }
-    Batch->Result.ObjectSpawnTable = Batch->PendingConfig.ObjectSpawnTable.Get();
+    Batch->Result.ObjectSpawnTable = Batch->PendingMode.ObjectSpawnTable.Get();
     if (!Batch->Result.ObjectSpawnTable)
     {
         FailBatch(Id, TEXT("Object Spawn Table failed to load."));
@@ -680,6 +623,76 @@ void USideScrollerAssetLoadSubsystem::TryCompletePrimaryGroups(int32 Id)
         CompleteBatch(Id);
     }
 }
+
+void USideScrollerAssetLoadSubsystem::CompleteBatch(int32 Id)
+{
+    FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
+    if (!Batch || bShuttingDown)
+    {
+        return;
+    }
+    Batch->State = ESideScrollerAssetLoadState::Ready;
+    // All handles stay active until the owner explicitly releases this batch.
+    OnBatchReady.Broadcast(Id);
+}
+
+void USideScrollerAssetLoadSubsystem::FailBatch(int32 Id, const FString& Reason)
+{
+    FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
+    if (!Batch || bShuttingDown)
+    {
+        return;
+    }
+    const FString Error = Reason; // Caller may pass data owned by this batch.
+    Batch->State = ESideScrollerAssetLoadState::Failed;
+    Batch->Error = Error;
+    ClearBatchResources(*Batch);
+    OnBatchFailed.Broadcast(Id, Error);
+}
+
+void USideScrollerAssetLoadSubsystem::ClearBatchResources(FSideScrollerAssetLoadBatch& Batch)
+{
+    for (TSharedPtr<FStreamableHandle>* Handle : { &Batch.ConfigHandle, &Batch.CatalogsHandle })
+    {
+        if (Handle->IsValid())
+        {
+            if (!(*Handle)->HasLoadCompleted())
+            {
+                (*Handle)->CancelHandle();
+            }
+            else
+            {
+                (*Handle)->ReleaseHandle();
+            }
+            Handle->Reset();
+        }
+    }
+    // AssetManager owns primary handles; another batch may share the same request.
+    Batch.EnemyHandle.Reset();
+    Batch.GimmickHandle.Reset();
+    Batch.TriggerHandle.Reset();
+    for (const FPrimaryAssetId& AssetId : Batch.OwnedPrimaryIds)
+    {
+        int32* Users = PrimaryAssetUsers.Find(AssetId);
+        if (Users && --(*Users) == 0)
+        {
+            PrimaryAssetUsers.Remove(AssetId);
+            UAssetManager::Get().UnloadPrimaryAsset(AssetId);
+        }
+    }
+    Batch.OwnedPrimaryIds.Reset();
+    Batch.EnemyPrimaryIds.Reset();
+    Batch.GimmickPrimaryIds.Reset();
+    Batch.TriggerPrimaryIds.Reset();
+    Batch.Result = FSideScrollerStageLoadResult();
+    Batch.PendingConfig = FSideScrollerStageConfig();
+    Batch.PendingMode = FSideScrollerGameModeEntry();
+    Batch.Configs = nullptr;
+    Batch.EnemyIds.Reset();
+    Batch.GimmickIds.Reset();
+    Batch.TriggerIds.Reset();
+}
+
 
 void USideScrollerAssetLoadSubsystem::ShutdownBatches()
 {

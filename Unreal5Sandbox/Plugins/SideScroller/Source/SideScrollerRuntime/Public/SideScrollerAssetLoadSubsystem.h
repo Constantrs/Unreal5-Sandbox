@@ -122,6 +122,9 @@ struct FSideScrollerAssetLoadBatch
 	FSideScrollerStageConfig PendingConfig;
 
 	UPROPERTY(Transient)
+	FSideScrollerGameModeEntry PendingMode;
+	
+	UPROPERTY(Transient)
 	FSideScrollerStageLoadResult Result;
 
 	ESideScrollerAssetLoadState State = ESideScrollerAssetLoadState::Queued;
@@ -165,7 +168,7 @@ public:
     int32 LoadStageAssets(USideScrollerStageConfigAsset* Configs, FName StageId);
 
 	/** Loads table/catalog soft references from a configuration; does not load its map or area graph. */
-	int32 LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config);
+	int32 LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config, const FSideScrollerGameModeEntry& Mode);
 
 	/** Category requests only read matching rows. Each returns an independent batch ID. */
 	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")
@@ -214,9 +217,6 @@ protected:
 
 private:
     int32 CreateBatch();
-	void ClearBatchResources(FSideScrollerAssetLoadBatch& Batch);
-	void CompleteBatch(int32 Id);
-	void FailBatch(int32 Id, const FString& Reason);
 	
 	void BeginStageLoad(int32 Id);
 	void BeginConfiguredLoad(int32 Id);
@@ -230,6 +230,9 @@ private:
 	void OnPrimaryGroupLoaded(int32 Id, ESideScrollerCategory Group);
 	void TryCompletePrimaryGroups(int32 Id);
 	
+	void CompleteBatch(int32 Id);
+	void FailBatch(int32 Id, const FString& Reason);
+	void ClearBatchResources(FSideScrollerAssetLoadBatch& Batch);
     void ShutdownBatches();
 
     UPROPERTY(Transient)

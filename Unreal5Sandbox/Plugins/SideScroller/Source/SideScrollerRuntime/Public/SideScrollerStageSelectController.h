@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/EngineBaseTypes.h"
 #include "GameFramework/PlayerController.h"
+#include "SideScrollerStageSelectWidget.h"
 #include "SideScrollerStageSelectController.generated.h"
 
 struct FStreamableHandle;
@@ -20,15 +21,6 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerPlayerOption
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player", meta = (ClampMin = "0"))
     int32 PlayerCharaID = 0;
-};
-
-enum class ESideScrollerStageSelectState : uint8
-{
-    StageSelect,
-    LoadingOptions,
-    PlayerSelect,
-    AreaSelect,
-    OpeningLevel
 };
 
 UCLASS(BlueprintType, Blueprintable)
@@ -52,6 +44,7 @@ protected:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stage Select", meta = (TitleProperty = "PlayerName"))
     TArray<FSideScrollerPlayerOption> PlayerOptions;
+    
 private:
     void SelectPrevious();
     void SelectNext();
@@ -74,6 +67,8 @@ private:
     TSharedPtr<FStreamableHandle> AreaConfigHandle;
     uint64 OptionsVersion = 0;
     int32 PlayerIndex = 0;
+    int32 ModeCursor = INDEX_NONE;
+    TArray<FSideScrollerGameModeEntry> AvailableModes;
     int32 AreaCursor = INDEX_NONE;
     TArray<int32> AvailableAreaIndices;
     FDelegateHandle TravelFailureHandle;

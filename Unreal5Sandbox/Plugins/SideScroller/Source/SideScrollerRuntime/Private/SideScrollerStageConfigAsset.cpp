@@ -3,12 +3,47 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
+bool FSideScrollerStageConfig::ResolveGameMode(int32 RequestedId, FSideScrollerGameModeEntry& OutMode, FString& OutError) const
+{
+    OutError.Reset();
+    OutMode = FSideScrollerGameModeEntry();
+    OutMode.GameModeID = INDEX_NONE;
+    if (GameModes.IsEmpty() && !AreaConfig.IsNull() && RequestedId == INDEX_NONE)
+    {
+        return true;
+    }
+    TSet<int32> Seen;
+    for (const auto& Mode : GameModes)
+    {
+        if (Mode.GameModeID < 0 || Seen.Contains(Mode.GameModeID) || Mode.GameModeName.IsNone() || Mode.ObjectSpawnTable.IsNull())
+        {
+            OutError = FString::Printf(TEXT("Stage %s: mode %d requires a unique nonnegative ID, name and spawn table."), *StageId.ToString(), Mode.GameModeID);
+            return false;
+        }
+        Seen.Add(Mode.GameModeID);
+        if (Mode.GameModeID == RequestedId || (RequestedId == INDEX_NONE && Seen.Num() == 1))
+        {
+            OutMode = Mode;
+        }
+    }
+    if (OutMode.GameModeID == INDEX_NONE)
+    {
+        OutError = FString::Printf(TEXT("Stage %s has no matching GameMode=%d."), *StageId.ToString(), RequestedId);
+        return false;
+    }
+    return true;
+}
+
 FString USideScrollerStageConfigAsset::BuildStageOptions(const FSideScrollerStageOptions& Options)
 {
     FString Result = BuildStageOptions(Options.StageId);
     if (Options.PlayerCharaID != INDEX_NONE)
     {
         Result += FString::Printf(TEXT("?PlayerCharaID=%d"), Options.PlayerCharaID);
+    }
+    if (Options.GameModeID != INDEX_NONE)
+    {
+        Result += FString::Printf(TEXT("?GameMode=%d"), Options.GameModeID);
     }
     if (Options.AreaIndex != INDEX_NONE)
     {
@@ -47,6 +82,7 @@ bool USideScrollerStageConfigAsset::ParseStageOptions(const FString& Options, FS
     };
     return ParseStageOptions(Options, OutOptions.StageId, OutError) &&
            ReadIndex(TEXT("PlayerCharaID"), OutOptions.PlayerCharaID) &&
+               ReadIndex(TEXT("GameMode"), OutOptions.GameModeID) &&
            ReadIndex(TEXT("AreaIndex"), OutOptions.AreaIndex);
 }
 
@@ -110,14 +146,13 @@ bool USideScrollerStageConfigAsset::ResolveStage(FName RequestedId, const FStrin
     }
     else
     {
-        
         OutError = TEXT("No StageId was supplied and no StageConfigs Level matches this map.");
         return false;
     }
     
-    if (!Config->AreaConfig.IsNull() && Config->ObjectSpawnTable.IsNull())
+    if (!Config->AreaConfig.IsNull() && Config->GameModes.IsEmpty())
     {
-        OutError = FString::Printf(TEXT("No StageId was supplied and no StageConfigs Level matches this map."));
+        OutError = FString::Printf(TEXT("StageId %s requires GameModes or AreaConfig."), *OutId.ToString());
         return false;
     }
     OutConfig = *Config;
