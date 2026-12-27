@@ -22,6 +22,26 @@ ESideScrollerCategory ASideScrollerPawn::GetCategory_Implementation() const
     return ObjectComponent->GetCategory();
 }
 
+int32 ASideScrollerPawn::GetID_Implementation() const
+{
+    return ObjectComponent->GetID();
+}
+
+int32 ASideScrollerPawn::GetType_Implementation() const
+{
+    return ObjectComponent->GetType();
+}
+
+FTransform ASideScrollerPawn::GetDefaultTransform_Implementation() const
+{
+    return ObjectComponent->GetDefaultTransform();
+}
+
+void ASideScrollerPawn::SetSerializeInfo_Implementation(const FSideScrollerObjectSpawnRow& SpawnRow)
+{
+    ObjectComponent->SetSerializeInfo(SpawnRow);
+}
+
 USideScrollerObjectComponent* ASideScrollerPawn::GetObjectComponent_Implementation() const
 {
     return ObjectComponent;

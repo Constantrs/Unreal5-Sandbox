@@ -33,6 +33,21 @@ bool USideScrollerAreaConfigDataAsset::Validate(FString& OutError) const
             return false;
         }
         Ids.Add(Area.AreaIndex);
+        TSet<int32> CheckpointIds;
+        for (const auto& Point : Area.Checkpoints)
+        {
+            if (Point.CheckpointId < 0 || Point.CheckpointName.IsNone() || CheckpointIds.Contains(Point.CheckpointId))
+            {
+                OutError = FString::Printf(TEXT("Area %d: checkpoint %d requires a name and unique nonnegative ID."), Area.AreaIndex, Point.CheckpointId);
+                return false;
+            }
+            CheckpointIds.Add(Point.CheckpointId);
+        }
+        if (!CheckpointIds.Contains(Area.InitialCheckpointId))
+        {
+            OutError = FString::Printf(TEXT("Area %d: InitialCheckpointId=%d is missing from Checkpoints."), Area.AreaIndex, Area.InitialCheckpointId);
+            return false;
+        }
         auto Levels = Area.GroupSubLevels;
         Levels.Add(Area.PrimaryLevel);
         for (const auto& Level : Levels)

@@ -7,6 +7,18 @@
 class UWorld;
 
 USTRUCT(BlueprintType)
+struct SIDESCROLLERRUNTIME_API FSideScrollerCheckpointInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint", meta = (ClampMin = "0"))
+	int32 CheckpointId = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint")
+	FName CheckpointName = NAME_None;
+};
+
+USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerAreaConfig
 {
 	GENERATED_BODY()
@@ -23,6 +35,17 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerAreaConfig
 	/** Additional visible areas. Direct entries only, no symmetry or recursion. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area")
 	TArray<int32> ResidentAreas;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area", meta = (ClampMin = "0"))
+	int32 InitialCheckpointId = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Area", meta = (TitleProperty = "CheckpointName"))
+	TArray<FSideScrollerCheckpointInfo> Checkpoints;
+
+	int32 FindCheckpointIndex(int32 Id) const
+	{
+		return Checkpoints.IndexOfByPredicate([Id](const auto& Point) { return Point.CheckpointId == Id; });
+	}
 };
 
 UCLASS(BlueprintType)

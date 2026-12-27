@@ -3,17 +3,28 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "SideScrollerMeshDataAsset.h"
+#include "SSDataAsset_PlayerCatalog.h"
 #include "SSDataAsset_EnemyCatalog.h"
 #include "SSDataAsset_GimmickCatalog.h"
 #include "SSDataAsset_TriggerCatalog.h"
 #include "SideScrollerObjectSpawnTable.h"
 #include "SideScrollerStageConfigAsset.h"
+#include "SideScrollerMeshDataAsset.h"
 #include "SideScrollerAssetLoadSubsystem.generated.h"
 
 struct FStreamableHandle;
+class ASideScrollerPlayerBase;
+class USSPrimaryDataAsset_Player;
 class USSPrimaryDataAsset_Enemy;
 class USSPrimaryDataAsset_Gimmick;
 class USSPrimaryDataAsset_Trigger;
+
+struct FSideScrollerPrimaryGroup
+{
+	TSharedPtr<FStreamableHandle> Handle;
+	TArray<FPrimaryAssetId> Ids;
+	bool bReady = false;
+};
 
 UENUM(BlueprintType)
 enum class ESideScrollerAssetLoadState : uint8
@@ -22,10 +33,26 @@ enum class ESideScrollerAssetLoadState : uint8
 	Queued,
 	LoadingStageConfig,
 	LoadingDefinitions,
-	LoadingMeshes,
 	Ready,
 	Failed,
 	Cancelled
+};
+
+USTRUCT(BlueprintType)
+struct SIDESCROLLERRUNTIME_API FSideScrollerLoadedPlayer
+{
+	GENERATED_BODY()
+	UPROPERTY(Transient, BlueprintReadOnly)
+	FSideScrollerPlayerAssetInfo Info;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	TSubclassOf<ASideScrollerPlayerBase> Class;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	TObjectPtr<USSPrimaryDataAsset_Player> Definition;
+
+	UPROPERTY(Transient, BlueprintReadOnly)
+	FSideScrollerMeshData MeshData;
 };
 
 USTRUCT(BlueprintType)
@@ -85,7 +112,7 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageLoadResult
 	GENERATED_BODY()
 	UPROPERTY(Transient, BlueprintReadOnly)
 	FName StageId;
-
+	
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
 
@@ -101,6 +128,9 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageLoadResult
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TArray<FSideScrollerObjectSpawnRow> SpawnRows;
 
+	UPROPERTY(Transient, BlueprintReadOnly)
+	FSideScrollerLoadedPlayer Player;
+	
 	UPROPERTY(Transient, BlueprintReadOnly)
 	TMap<int32, FSideScrollerLoadedEnemy> Enemies;
 
@@ -122,6 +152,9 @@ struct FSideScrollerAssetLoadBatch
 	FSideScrollerStageConfig PendingConfig;
 
 	UPROPERTY(Transient)
+	FSideScrollerCommonConfig PendingCommonConfig;
+
+	UPROPERTY(Transient)
 	FSideScrollerGameModeEntry PendingMode;
 	
 	UPROPERTY(Transient)
@@ -132,25 +165,21 @@ struct FSideScrollerAssetLoadBatch
 	
 	TSharedPtr<FStreamableHandle> ConfigHandle;
 	TSharedPtr<FStreamableHandle> CatalogsHandle;
-	TSharedPtr<FStreamableHandle> EnemyHandle;
-	TSharedPtr<FStreamableHandle> GimmickHandle;
-	TSharedPtr<FStreamableHandle> TriggerHandle;
 
-	TArray<FPrimaryAssetId> EnemyPrimaryIds;
-	TArray<FPrimaryAssetId> GimmickPrimaryIds;
-	TArray<FPrimaryAssetId> TriggerPrimaryIds;
+	int32 PlayerCharaID = INDEX_NONE;
+	FSideScrollerPrimaryGroup PlayerGroup;
+	FSideScrollerPrimaryGroup EnemyGroup;
+	FSideScrollerPrimaryGroup TriggerGroup;
+	FSideScrollerPrimaryGroup GimmickGroup;
 	TArray<FPrimaryAssetId> OwnedPrimaryIds;
-
-	bool bEnemiesReady = false;
-	bool bTriggersReady = false;
-	bool bGimmicksReady = false;
-	bool bRowsProvided = false;
-	bool bLoadCatalogsFromConfig = false;
+	
 	// Undefined means all supported categories (stage/area request).
 	ESideScrollerCategory RequestedCategory = ESideScrollerCategory::Undefined;
 	TSet<int32> EnemyIds;
 	TSet<int32> GimmickIds;
 	TSet<int32> TriggerIds;
+
+	FSideScrollerPrimaryGroup* GetGroup(ESideScrollerCategory Category);
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSideScrollerAssetBatchEvent, int32, RequestId);
@@ -168,7 +197,7 @@ public:
     int32 LoadStageAssets(USideScrollerStageConfigAsset* Configs, FName StageId);
 
 	/** Loads table/catalog soft references from a configuration; does not load its map or area graph. */
-	int32 LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config, const FSideScrollerGameModeEntry& Mode);
+	int32 LoadConfiguredObjectAssets(const FSideScrollerCommonConfig& CommonConfig, const FSideScrollerGameModeEntry& Mode, FName StageId, int32 PlayerCharaID);
 
 	/** Category requests only read matching rows. Each returns an independent batch ID. */
 	UFUNCTION(BlueprintCallable, Category = "SideScroller|Assets")

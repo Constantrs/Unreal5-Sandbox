@@ -17,6 +17,26 @@ ESideScrollerCategory ASideScrollerTriggerBox::GetCategory_Implementation() cons
 	return ObjectComponent->GetCategory();
 }
 
+int32 ASideScrollerTriggerBox::GetID_Implementation() const
+{
+	return ObjectComponent->GetID();
+}
+
+int32 ASideScrollerTriggerBox::GetType_Implementation() const
+{
+	return ObjectComponent->GetType();
+}
+
+FTransform ASideScrollerTriggerBox::GetDefaultTransform_Implementation() const
+{
+	return ObjectComponent->GetDefaultTransform();
+}
+
+void ASideScrollerTriggerBox::SetSerializeInfo_Implementation(const FSideScrollerObjectSpawnRow& SpawnRow)
+{
+	ObjectComponent->SetSerializeInfo(SpawnRow);
+}
+
 USideScrollerObjectComponent* ASideScrollerTriggerBox::GetObjectComponent_Implementation() const
 {
 	return ObjectComponent;

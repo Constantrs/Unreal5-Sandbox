@@ -2,9 +2,7 @@
 
 #include "Engine/World.h"
 #include "SideScrollerGameState.h"
-#include "Components/SkeletalMeshComponent.h"
-#include "Engine/SkeletalMesh.h"
-#include "SideScrollerMeshControlComponent.h"
+#include "SideScrollerObjectSpawnTable.h"
 
 USideScrollerObjectComponent::USideScrollerObjectComponent()
 {
@@ -24,8 +22,20 @@ float USideScrollerObjectComponent::GetHorizontalDirectionValue() const
 
 void USideScrollerObjectComponent::SetCategory(ESideScrollerCategory InCategory)
 {
-    Category = InCategory;
+    Info.Category = InCategory;
     if (HasBegunPlay())
+    {
+        RegisterWithGameState();
+    }
+}
+
+void USideScrollerObjectComponent::SetSerializeInfo(const FSideScrollerObjectSpawnRow& SpawnRow)
+{
+    const bool bCategoryChanged = Info.Category != SpawnRow.ObjectInfo.Category;
+    Info = SpawnRow.ObjectInfo;
+    Param = SpawnRow.ObjectParam;
+    DefaultTransform = SpawnRow.Transform;
+    if (bCategoryChanged && HasBegunPlay())
     {
         RegisterWithGameState();
     }

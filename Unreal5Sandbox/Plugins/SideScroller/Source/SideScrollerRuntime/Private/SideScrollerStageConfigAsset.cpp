@@ -8,9 +8,10 @@ bool FSideScrollerStageConfig::ResolveGameMode(int32 RequestedId, FSideScrollerG
     OutError.Reset();
     OutMode = FSideScrollerGameModeEntry();
     OutMode.GameModeID = INDEX_NONE;
-    if (GameModes.IsEmpty() && !AreaConfig.IsNull() && RequestedId == INDEX_NONE)
+    if (GameModes.IsEmpty())
     {
-        return true;
+        OutError = FString::Printf(TEXT("Stage %s: GameModes is empty. Configure at least one game mode."), *StageId.ToString());
+        return false;
     }
     TSet<int32> Seen;
     for (const auto& Mode : GameModes)
@@ -49,6 +50,10 @@ FString USideScrollerStageConfigAsset::BuildStageOptions(const FSideScrollerStag
     {
         Result += FString::Printf(TEXT("?AreaIndex=%d"), Options.AreaIndex);
     }
+    if (Options.CheckpointId != INDEX_NONE)
+    {
+        Result += FString::Printf(TEXT("?CheckpointId=%d"), Options.CheckpointId);
+    }
     return Result;
 }
 
@@ -83,7 +88,8 @@ bool USideScrollerStageConfigAsset::ParseStageOptions(const FString& Options, FS
     return ParseStageOptions(Options, OutOptions.StageId, OutError) &&
            ReadIndex(TEXT("PlayerCharaID"), OutOptions.PlayerCharaID) &&
                ReadIndex(TEXT("GameMode"), OutOptions.GameModeID) &&
-           ReadIndex(TEXT("AreaIndex"), OutOptions.AreaIndex);
+                   ReadIndex(TEXT("AreaIndex"), OutOptions.AreaIndex) &&
+                   ReadIndex(TEXT("CheckpointId"), OutOptions.CheckpointId);
 }
 
 FString USideScrollerStageConfigAsset::BuildStageOptions(FName Id)
@@ -152,7 +158,7 @@ bool USideScrollerStageConfigAsset::ResolveStage(FName RequestedId, const FStrin
     
     if (!Config->AreaConfig.IsNull() && Config->GameModes.IsEmpty())
     {
-        OutError = FString::Printf(TEXT("StageId %s requires GameModes or AreaConfig."), *OutId.ToString());
+        OutError = FString::Printf(TEXT("Stage %s: GameModes is empty. Configure at least one game mode."), *OutId.ToString());
         return false;
     }
     OutConfig = *Config;

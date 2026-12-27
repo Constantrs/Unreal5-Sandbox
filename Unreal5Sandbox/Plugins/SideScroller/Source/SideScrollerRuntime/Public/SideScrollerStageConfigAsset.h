@@ -5,6 +5,7 @@
 #include "SideScrollerStageConfigAsset.generated.h"
 
 class UDataTable;
+class USSDataAsset_PlayerCatalog;
 class USSDataAsset_EnemyCatalog;
 class USSDataAsset_GimmickCatalog;
 class USSDataAsset_TriggerCatalog;
@@ -26,6 +27,9 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageOptions
 
 	UPROPERTY(BlueprintReadOnly)
 	int32 AreaIndex = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 CheckpointId = INDEX_NONE;
 };
 
 USTRUCT(BlueprintType)
@@ -44,28 +48,40 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerGameModeEntry
 };
 
 USTRUCT(BlueprintType)
+struct SIDESCROLLERRUNTIME_API FSideScrollerCommonConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage")
+	TSoftObjectPtr<USSDataAsset_PlayerCatalog> PlayerCatalog;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage")
+	TSoftObjectPtr<USSDataAsset_EnemyCatalog> EnemyCatalog;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage")
+	TSoftObjectPtr<USSDataAsset_GimmickCatalog> GimmickCatalog;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage")
+	TSoftObjectPtr<USSDataAsset_TriggerCatalog> TriggerCatalog;
+};
+
+USTRUCT(BlueprintType)
 struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 {
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FName StageId = NAME_None;
-
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (ClampMin = "0"))
+	int32 DefaultPlayerCharaID = 0;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FName StageName = NAME_None;
 
 	/** Area graph; object rows and catalogs are shared by the entire stage. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TSoftObjectPtr<USideScrollerAreaConfigDataAsset> AreaConfig;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TSoftObjectPtr<USSDataAsset_EnemyCatalog> EnemyAssets;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TSoftObjectPtr<USSDataAsset_GimmickCatalog> GimmickAssets;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TSoftObjectPtr<USSDataAsset_TriggerCatalog> TriggerAssets;
 	
 	/** First entry is the default. IDs remain stable across reordering. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (TitleProperty = "GameModeName"))

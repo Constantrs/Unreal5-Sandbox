@@ -1,15 +1,32 @@
 #include "SideScrollerAssetLoadSubsystem.h"
 
 #include "Engine/AssetManager.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "SideScrollerObject.h"
+#include "SideScrollerSpawnable.h"
+#include "SSPrimaryDataAsset_Player.h"
 #include "SSPrimaryDataAsset_Enemy.h"
 #include "SSPrimaryDataAsset_Gimmick.h"
 #include "SSPrimaryDataAsset_Trigger.h"
 #include "SideScrollerMeshControlComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "SideScrollerPlayerBase.h"
+
+FSideScrollerPrimaryGroup* FSideScrollerAssetLoadBatch::GetGroup(ESideScrollerCategory Category)
+{
+    switch (Category)
+    {
+    case ESideScrollerCategory::PL: return &PlayerGroup;
+    case ESideScrollerCategory::EM: return &EnemyGroup;
+    case ESideScrollerCategory::GMK: return &GimmickGroup;
+    case ESideScrollerCategory::TGR: return &TriggerGroup;
+    default: return nullptr;
+    }
+}
+
 
 int32 USideScrollerAssetLoadSubsystem::LoadStageAssets(USideScrollerStageConfigAsset* Configs, FName StageId)
 {
@@ -25,18 +42,19 @@ int32 USideScrollerAssetLoadSubsystem::LoadStageAssets(USideScrollerStageConfigA
     return Id;
 }
 
-int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScrollerStageConfig& Config, const FSideScrollerGameModeEntry& Mode)
+int32 USideScrollerAssetLoadSubsystem::LoadConfiguredObjectAssets(const FSideScrollerCommonConfig& CommonConfig, const FSideScrollerGameModeEntry& Mode, FName StageId, int32 PlayerCharaID)
 {
     const int32 Id = CreateBatch();
     if (!Id)
     {
         return 0;
     }
-    Batches[Id].PendingConfig = Config;
-    Batches[Id].PendingConfig.AreaConfig = nullptr;
-    Batches[Id].bLoadCatalogsFromConfig = true;
+    Batches[Id].PendingCommonConfig = CommonConfig;
+    Batches[Id].Result.StageId = StageId;
+    Batches[Id].PendingMode = Mode;
+    Batches[Id].PlayerCharaID = PlayerCharaID;
     GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Id]
-        { BeginConfiguredLoad(Id); }));
+                                                                                       { BeginConfiguredLoad(Id); }));
     return Id;
 }
 
@@ -108,13 +126,15 @@ float USideScrollerAssetLoadSubsystem::GetLoadProgress(int32 Id) const
         0.05f * (Batch->ConfigHandle ? Batch->ConfigHandle->GetProgress() : 0.0f);
     case ESideScrollerAssetLoadState::LoadingDefinitions:
         {
-            const float EnemyProgress = Batch->bEnemiesReady ? 1.0f : (Batch->EnemyHandle ? Batch->EnemyHandle->GetProgress() : 0.0f);
-            const float TriggerProgress = Batch->bTriggersReady ? 1.0f : (Batch->TriggerHandle ? Batch->TriggerHandle->GetProgress() : 0.0f);
-            const int32 EnemyCount = Batch->EnemyPrimaryIds.Num();
-            const int32 TriggerCount = Batch->TriggerPrimaryIds.Num();
-            const int32 GimmickCount = Batch->GimmickPrimaryIds.Num();
-            const float GimmickProgress = Batch->bGimmicksReady ? 1.0f : (Batch->GimmickHandle ? Batch->GimmickHandle->GetProgress() : 0.0f);
-            return 0.15f + 0.85f * (EnemyProgress * EnemyCount + TriggerProgress * TriggerCount + GimmickProgress * GimmickCount) / FMath::Max(1, EnemyCount + TriggerCount + GimmickCount);
+            float Completed = 0.f;
+            int32 Total = 0;
+            for (const auto* Group : {&Batch->PlayerGroup, &Batch->EnemyGroup, &Batch->TriggerGroup, &Batch->GimmickGroup})
+            {
+                const int32 Count = Group->Ids.Num();
+                Total += Count;
+                Completed += Count * (Group->bReady ? 1.f : (Group->Handle ? Group->Handle->GetProgress() : 0.f));
+            }
+            return 0.15f + 0.85f * Completed / FMath::Max(1, Total);
         }
     case ESideScrollerAssetLoadState::Ready:
         return 1.0f;
@@ -221,7 +241,6 @@ void USideScrollerAssetLoadSubsystem::BeginStageLoad(int32 Id)
         FailBatch(Id, Error);
         return;
     }
-    Batch->bLoadCatalogsFromConfig = true;
     BeginConfiguredLoad(Id);
 }
 
@@ -277,8 +296,7 @@ void USideScrollerAssetLoadSubsystem::BeginObjectLoad(int32 Id)
     {
         return;
     }
-
-    if (!Batch->bRowsProvided)
+    
     {
         UDataTable* Table = Batch->Result.ObjectSpawnTable;
         if (!Table || Table->GetRowStruct() != FSideScrollerObjectSpawnRow::StaticStruct())
@@ -330,37 +348,42 @@ void USideScrollerAssetLoadSubsystem::BeginObjectLoad(int32 Id)
         CompleteBatch(Id);
         return;
     }
-    // Only catalogs actually required by this table are loaded. Unused catalogs may be absent.
-    if (Batch->bLoadCatalogsFromConfig)
+    const bool bStageRequest = RequestedCategory == ESideScrollerCategory::Undefined;
+    if (Batch->Result.SpawnRows.IsEmpty() && !bStageRequest)
+    {
+        CompleteBatch(Id);
+        return;
+    }
+    if (bStageRequest)
     {
         Batch->State = ESideScrollerAssetLoadState::LoadingStageConfig;
         TArray<FSoftObjectPath> Paths;
         if (!Batch->EnemyIds.IsEmpty())
         {
-            if (Batch->PendingConfig.EnemyAssets.IsNull())
+            if (Batch->PendingCommonConfig.EnemyCatalog.IsNull())
             {
                 FailBatch(Id, TEXT("Enemy rows require EnemyAssets."));
                 return;
             }
-            Paths.AddUnique(Batch->PendingConfig.EnemyAssets.ToSoftObjectPath());
+            Paths.AddUnique(Batch->PendingCommonConfig.EnemyCatalog.ToSoftObjectPath());
         }
         if (!Batch->GimmickIds.IsEmpty())
         {
-            if (Batch->PendingConfig.GimmickAssets.IsNull())
+            if (Batch->PendingCommonConfig.EnemyCatalog.IsNull())
             {
                 FailBatch(Id, TEXT("Gimmick rows require GimmickAssets."));
                 return;
             }
-            Paths.AddUnique(Batch->PendingConfig.GimmickAssets.ToSoftObjectPath());
+            Paths.AddUnique(Batch->PendingCommonConfig.EnemyCatalog.ToSoftObjectPath());
         }
         if (!Batch->TriggerIds.IsEmpty())
         {
-            if (Batch->PendingConfig.TriggerAssets.IsNull())
+            if (Batch->PendingCommonConfig.TriggerCatalog.IsNull())
             {
                 FailBatch(Id, TEXT("Trigger rows require TriggerAssets."));
                 return;
             }
-            Paths.AddUnique(Batch->PendingConfig.TriggerAssets.ToSoftObjectPath());
+            Paths.AddUnique(Batch->PendingCommonConfig.TriggerCatalog.ToSoftObjectPath());
         }
         Batch->CatalogsHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(Paths,
             FStreamableDelegate::CreateWeakLambda(this, [this, Id] { OnCatalogsLoaded(Id); }));
@@ -380,17 +403,33 @@ void USideScrollerAssetLoadSubsystem::OnCatalogsLoaded(int32 Id)
     {
         return;
     }
+    const auto* Players = Batch->PendingCommonConfig.PlayerCatalog.Get();
+    FString Error;
+    if (!Players || !Players->ValidateCatalog(Error))
+    {
+        FailBatch(Id, Players ? Error : TEXT("Cannot load StageConfigs.CommonConfig.PlayerAssets."));
+        return;
+    }
+    const auto* Entry = Players->FindPlayer(Batch->PlayerCharaID);
+    if (!Entry || !UAssetManager::Get().GetPrimaryAssetPath(Entry->PrimaryAssetId).IsValid())
+    {
+        FailBatch(Id, FString::Printf(TEXT("PlayerCharaID=%d missing or unregistered in AssetManager."), Batch->PlayerCharaID));
+        return;
+    }
+    Batch->Result.Player.Info = *Entry;
+    Batch->PlayerGroup.Ids.Add(Entry->PrimaryAssetId);
+    
     if (!Batch->EnemyIds.IsEmpty())
     {
-        Batch->Result.EnemyAssets = Batch->PendingConfig.EnemyAssets.Get();
+        Batch->Result.EnemyAssets = Batch->PendingCommonConfig.EnemyCatalog.Get();
     }
     if (!Batch->GimmickIds.IsEmpty())
     {
-        Batch->Result.GimmickAssets = Batch->PendingConfig.GimmickAssets.Get();
+        Batch->Result.GimmickAssets = Batch->PendingCommonConfig.GimmickCatalog.Get();
     }
     if (!Batch->TriggerIds.IsEmpty())
     {
-        Batch->Result.TriggerAssets = Batch->PendingConfig.TriggerAssets.Get();
+        Batch->Result.TriggerAssets = Batch->PendingCommonConfig.TriggerCatalog.Get();
     }
     BeginDefinitionsLoad(Id);
 }
@@ -438,7 +477,7 @@ void USideScrollerAssetLoadSubsystem::BeginDefinitionsLoad(int32 Id)
             return;
         }
         Batch->Result.Enemies.Add(EnemyId).Info = *AssetInfo;
-        Batch->EnemyPrimaryIds.AddUnique(AssetInfo->PrimaryAssetId);
+        Batch->EnemyGroup.Ids.AddUnique(AssetInfo->PrimaryAssetId);
     }
 
     for (int32 GimmickId : Batch->GimmickIds)
@@ -455,7 +494,7 @@ void USideScrollerAssetLoadSubsystem::BeginDefinitionsLoad(int32 Id)
             return;
         }
         Batch->Result.Gimmicks.Add(GimmickId).Info = *AssetInfo;
-        Batch->GimmickPrimaryIds.AddUnique(AssetInfo->PrimaryAssetId);
+        Batch->GimmickGroup.Ids.AddUnique(AssetInfo->PrimaryAssetId);
     }
     
     for (int32 TriggerId : Batch->TriggerIds)
@@ -472,24 +511,13 @@ void USideScrollerAssetLoadSubsystem::BeginDefinitionsLoad(int32 Id)
             return;
         }
         Batch->Result.Triggers.Add(TriggerId).Info = *AssetInfo;
-        Batch->TriggerPrimaryIds.AddUnique(AssetInfo->PrimaryAssetId);
-    }
-    Batch->OwnedPrimaryIds = Batch->EnemyPrimaryIds;
-    for (const FPrimaryAssetId& AssetId : Batch->TriggerPrimaryIds)
-    {
-        Batch->OwnedPrimaryIds.AddUnique(AssetId);
-    }
-    for (const FPrimaryAssetId& AssetId : Batch->GimmickPrimaryIds)
-    {
-        Batch->OwnedPrimaryIds.AddUnique(AssetId);
+        Batch->TriggerGroup.Ids.AddUnique(AssetInfo->PrimaryAssetId);
     }
     for (const FPrimaryAssetId& AssetId : Batch->OwnedPrimaryIds)
     {
         ++PrimaryAssetUsers.FindOrAdd(AssetId);
     }
-    Batch->bEnemiesReady = Batch->EnemyPrimaryIds.IsEmpty();
-    Batch->bGimmicksReady = Batch->GimmickPrimaryIds.IsEmpty();
-    Batch->bTriggersReady = Batch->TriggerPrimaryIds.IsEmpty();
+    RequestPrimaryGroup(Id, ESideScrollerCategory::PL);
     RequestPrimaryGroup(Id, ESideScrollerCategory::EM);
     RequestPrimaryGroup(Id, ESideScrollerCategory::GMK);
     RequestPrimaryGroup(Id, ESideScrollerCategory::TGR);
@@ -503,45 +531,20 @@ void USideScrollerAssetLoadSubsystem::RequestPrimaryGroup(int32 Id, ESideScrolle
     {
         return;
     }
-
-    TArray<FPrimaryAssetId> AssetIds;
-    if (Group == ESideScrollerCategory::EM)
-    {
-        AssetIds = Batch->EnemyPrimaryIds;
-    }
-    else if (Group == ESideScrollerCategory::GMK)
-    {
-       AssetIds = Batch->GimmickPrimaryIds;
-    }
-    else if (Group == ESideScrollerCategory::TGR)
-    {
-        AssetIds = Batch->TriggerPrimaryIds;
-    }
-    
-    if (AssetIds.IsEmpty())
+    const auto* Request = Batch->GetGroup(Group);
+    if (!Request || Request->Ids.IsEmpty())
     {
         return;
     }
-    
+    const auto AssetIds = Request->Ids;
     // Completion may run immediately, and listeners may release this batch.
     TSharedPtr<FStreamableHandle> Handle = UAssetManager::Get().LoadPrimaryAssets(AssetIds,
-        { FName(TEXT("BPClass")), FName(TEXT("MeshAsset")) }, FStreamableDelegate::CreateWeakLambda(this,
-            [this, Id, Group] { OnPrimaryGroupLoaded(Id, Group); }));
+                                                                                  {FName(TEXT("Gameplay"))}, FStreamableDelegate::CreateWeakLambda(this, [this, Id, Group]
+                                                                                                                                                   { OnPrimaryGroupLoaded(Id, Group); }));
     Batch = Batches.Find(Id);
     if (Batch && (Batch->State == ESideScrollerAssetLoadState::LoadingDefinitions || Batch->State == ESideScrollerAssetLoadState::Ready))
     {
-        if (Group == ESideScrollerCategory::EM)
-        {
-            Batch->EnemyHandle = MoveTemp(Handle);   
-        }
-        else if (Group == ESideScrollerCategory::GMK)
-        {
-            Batch->GimmickHandle = MoveTemp(Handle);   
-        }
-        else if (Group == ESideScrollerCategory::TGR)
-        {
-            Batch->TriggerHandle = MoveTemp(Handle);   
-        }
+        Batch->GetGroup(Group)->Handle = MoveTemp(Handle);
     }
 }
 
@@ -556,9 +559,31 @@ void USideScrollerAssetLoadSubsystem::OnPrimaryGroupLoaded(int32 Id, ESideScroll
     {
         return Class && Class->IsChildOf(AActor::StaticClass()) &&
             !Class->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists) &&
-            Class->ImplementsInterface(USideScrollerObject::StaticClass());
+                Class->ImplementsInterface(USideScrollerObject::StaticClass())&&
+                   Class->ImplementsInterface(USideScrollerSpawnable::StaticClass());
     };
-    if (Group == ESideScrollerCategory::EM)
+    if (Group == ESideScrollerCategory::PL)
+    {
+        auto& Loaded = Batch->Result.Player;
+        Loaded.Definition = Cast<USSPrimaryDataAsset_Player>(
+            UAssetManager::Get().GetPrimaryAssetObject(Loaded.Info.PrimaryAssetId));
+        UClass* Class = Loaded.Definition ? Loaded.Definition->PlayerClass.Get() : nullptr;
+        if (!IsValidObjectClass(Class) || !Class->IsChildOf(ASideScrollerPlayerBase::StaticClass()))
+        {
+            FailBatch(Id, FString::Printf(TEXT("Player Id=%d: invalid definition or PlayerClass in Gameplay bundle."), Loaded.Info.Id));
+            return;
+        }
+        Loaded.Class = Class;
+        Loaded.MeshData = Loaded.Definition->MeshData;
+        FString Error;
+        if (!Loaded.MeshData.Validate(true, Error))
+        {
+            FailBatch(Id, FString::Printf(TEXT("Player Id=%d: %s"), Loaded.Info.Id, *Error));
+            return;
+        }
+        Batch->PlayerGroup.bReady = true;
+    }
+    else if(Group == ESideScrollerCategory::EM)
     {
         for (auto& Pair : Batch->Result.Enemies)
         {
@@ -575,7 +600,7 @@ void USideScrollerAssetLoadSubsystem::OnPrimaryGroupLoaded(int32 Id, ESideScroll
                 return;
             }
         }
-        Batch->bEnemiesReady = true;
+        Batch->EnemyGroup.bReady = true;
     }
     else if (Group == ESideScrollerCategory::GMK)
     {
@@ -594,7 +619,7 @@ void USideScrollerAssetLoadSubsystem::OnPrimaryGroupLoaded(int32 Id, ESideScroll
                 return;
             }
         }
-        Batch->bGimmicksReady = true;
+        Batch->GimmickGroup.bReady = true;
     }
     else if (Group == ESideScrollerCategory::TGR)
     {
@@ -609,7 +634,7 @@ void USideScrollerAssetLoadSubsystem::OnPrimaryGroupLoaded(int32 Id, ESideScroll
                 return;
             }
         }
-        Batch->bTriggersReady = true;
+        Batch->TriggerGroup.bReady = true;
     }
     TryCompletePrimaryGroups(Id);
 }
@@ -618,7 +643,7 @@ void USideScrollerAssetLoadSubsystem::TryCompletePrimaryGroups(int32 Id)
 {
     const FSideScrollerAssetLoadBatch* Batch = Batches.Find(Id);
     if (!bShuttingDown && Batch && Batch->State == ESideScrollerAssetLoadState::LoadingDefinitions &&
-        Batch->bEnemiesReady && Batch->bGimmicksReady && Batch->bTriggersReady )
+         Batch->PlayerGroup.bReady && Batch->EnemyGroup.bReady && Batch->TriggerGroup.bReady && Batch->GimmickGroup.bReady)
     {
         CompleteBatch(Id);
     }
@@ -668,9 +693,10 @@ void USideScrollerAssetLoadSubsystem::ClearBatchResources(FSideScrollerAssetLoad
         }
     }
     // AssetManager owns primary handles; another batch may share the same request.
-    Batch.EnemyHandle.Reset();
-    Batch.GimmickHandle.Reset();
-    Batch.TriggerHandle.Reset();
+    Batch.PlayerGroup = {};
+    Batch.EnemyGroup = {};
+    Batch.TriggerGroup = {};
+    Batch.GimmickGroup = {};
     for (const FPrimaryAssetId& AssetId : Batch.OwnedPrimaryIds)
     {
         int32* Users = PrimaryAssetUsers.Find(AssetId);
@@ -681,11 +707,9 @@ void USideScrollerAssetLoadSubsystem::ClearBatchResources(FSideScrollerAssetLoad
         }
     }
     Batch.OwnedPrimaryIds.Reset();
-    Batch.EnemyPrimaryIds.Reset();
-    Batch.GimmickPrimaryIds.Reset();
-    Batch.TriggerPrimaryIds.Reset();
     Batch.Result = FSideScrollerStageLoadResult();
     Batch.PendingConfig = FSideScrollerStageConfig();
+    Batch.PendingCommonConfig = FSideScrollerCommonConfig();
     Batch.PendingMode = FSideScrollerGameModeEntry();
     Batch.Configs = nullptr;
     Batch.EnemyIds.Reset();

@@ -6,6 +6,8 @@
 #include "SideScrollerAssetLoadSubsystem.h"
 #include "SideScrollerGameState.generated.h"
 
+class ASideScrollerCheckpoint;
+
 USTRUCT()
 struct FSideScrollerObjectList
 {
@@ -69,6 +71,9 @@ private:
     UPROPERTY(Transient)
     FSideScrollerStageLoadResult StageAssets;
 
+    TMap<FIntPoint, TWeakObjectPtr<ASideScrollerCheckpoint>> Checkpoints;
+    FIntPoint CurrentCheckpoint{INDEX_NONE, INDEX_NONE};
+    
     bool bSwitchingAreas = false;
     bool bClearRequested = false;
 

@@ -48,8 +48,6 @@ ESideScrollerLoadState ASideScrollerGameMode::GetLoadState() const
             return ESideScrollerLoadState::LoadingStageConfig;
         case ESideScrollerAssetLoadState::LoadingDefinitions:
             return ESideScrollerLoadState::LoadingDefinitions;
-        case ESideScrollerAssetLoadState::LoadingMeshes:
-            return ESideScrollerLoadState::LoadingMeshes;
         default:
             return LoadState;
     }

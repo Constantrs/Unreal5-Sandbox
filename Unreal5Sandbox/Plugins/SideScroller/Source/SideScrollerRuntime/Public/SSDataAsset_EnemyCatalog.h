@@ -16,7 +16,6 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerEnemyAssetInfo
 	FPrimaryAssetId PrimaryAssetId;
 };
 
-
 UCLASS(BlueprintType, ClassGroup = (SideScroller))
 class SIDESCROLLERRUNTIME_API USSDataAsset_EnemyCatalog : public UDataAsset
 {

@@ -2,6 +2,7 @@
 
 #include "SideScrollerAreaConfigDataAsset.h"
 #include "SideScrollerObject.h"
+#include "SideScrollerSpawnable.h"
 #include "SideScrollerObjectComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -89,6 +90,7 @@ void ASideScrollerGameState::ClearStageObjects()
     }
     bClearRequested = false;
     DeactivateArea();
+    CurrentCheckpoint = FIntPoint(INDEX_NONE, INDEX_NONE);
     SpawnIndex.Reset();
     StageAssets = FSideScrollerStageLoadResult();
 }
@@ -140,7 +142,9 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
     const bool bTrigger = Row.ObjectInfo.Category == ESideScrollerCategory::TGR;
     if (!IsValid(SpawnClass) || !SpawnClass->IsChildOf(AActor::StaticClass()) ||
          SpawnClass->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists) ||
-         !SpawnClass->ImplementsInterface(USideScrollerObject::StaticClass()) || !Row.Transform.IsValid() || (!bTrigger && !MeshData))
+         !SpawnClass->ImplementsInterface(USideScrollerObject::StaticClass()) ||
+         !SpawnClass->ImplementsInterface(USideScrollerSpawnable::StaticClass()) ||
+         !Row.Transform.IsValid() || (!bTrigger && !MeshData))
     {
         Fail(TEXT("Spawn row has no loaded object configuration."));
         return nullptr;
@@ -159,8 +163,14 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
         Fail(TEXT("Spawned object requires SideScrollerObjectComponent."));
         return nullptr;
     }
-    Object->SetCategory(Row.ObjectInfo.Category);
-    Object->SetObjectParam(Row.ObjectParam);
+    ISideScrollerSpawnable::Execute_SetSerializeInfo(Actor, Row);
+    if (!IsValid(Actor) || Actor->IsActorBeingDestroyed() || !IsValid(Object) ||
+        Object->GetCategory() != Row.ObjectInfo.Category || Object->GetID() != Row.ObjectInfo.Id ||
+        Object->GetType() != Row.ObjectParam.Type || !Object->GetDefaultTransform().Equals(Row.Transform))
+    {
+        Fail(TEXT("SetSerializeInfo must initialize the native ObjectComponent before FinishSpawning."));
+        return nullptr;
+    }
     if (MeshData)
     {
         auto* Meshes = ISideScrollerObject::Execute_GetSideScrollerMeshControlComponent(Actor);
@@ -179,7 +189,7 @@ AActor* ASideScrollerGameState::SpawnObject(const FSideScrollerObjectSpawnRow& R
     Actor->FinishSpawning(Row.Transform);
     Object = Actor->FindComponentByClass<USideScrollerObjectComponent>();
     if (!IsValid(Actor) || Actor->IsActorBeingDestroyed() || !Object ||
-        ISideScrollerObject::Execute_GetCategory(Actor) != Row.ObjectInfo.Category)
+        ISideScrollerSpawnable::Execute_GetCategory(Actor) != Row.ObjectInfo.Category)
     {
         Fail(TEXT("Object initialization failed: verify category and ObjectComponent."));
         return nullptr;
@@ -239,12 +249,13 @@ TArray<AActor*> ASideScrollerGameState::GetObjectsInArea(int32 AreaIndex)
 bool ASideScrollerGameState::RegisterObject(AActor* Object)
 {
     if (!IsValid(Object) || Object->IsActorBeingDestroyed() || Object->GetWorld() != GetWorld() ||
-        !Object->GetClass()->ImplementsInterface(USideScrollerObject::StaticClass()))
+    !Object->GetClass()->ImplementsInterface(USideScrollerObject::StaticClass()) ||
+    !Object->GetClass()->ImplementsInterface(USideScrollerSpawnable::StaticClass()))
     {
         return false;
     }
 
-    const ESideScrollerCategory Category = ISideScrollerObject::Execute_GetCategory(Object);
+    const ESideScrollerCategory Category = ISideScrollerSpawnable::Execute_GetCategory(Object);
     // Also removes any old category entry when re-registering an object.
     UnregisterObject(Object);
     ObjectsByCategory.FindOrAdd(Category).Objects.Add(Object);

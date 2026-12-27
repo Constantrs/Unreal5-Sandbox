@@ -8,6 +8,31 @@ ASideScrollerActor::ASideScrollerActor()
 	ObjectComponent = CreateDefaultSubobject<USideScrollerObjectComponent>(TEXT("ObjectComponent"));
 }
 
+ESideScrollerCategory ASideScrollerActor::GetCategory_Implementation() const
+{
+	return ObjectComponent->GetCategory();
+}
+
+int32 ASideScrollerActor::GetID_Implementation() const
+{
+	return ObjectComponent->GetID();
+}
+
+int32 ASideScrollerActor::GetType_Implementation() const
+{
+	return ObjectComponent->GetType();
+}
+
+FTransform ASideScrollerActor::GetDefaultTransform_Implementation() const
+{
+	return ObjectComponent->GetDefaultTransform();
+}
+
+void ASideScrollerActor::SetSerializeInfo_Implementation(const FSideScrollerObjectSpawnRow& SpawnRow)
+{
+	ObjectComponent->SetSerializeInfo(SpawnRow);
+}
+
 USideScrollerObjectComponent* ASideScrollerActor::GetObjectComponent_Implementation() const
 {
 	return ObjectComponent;
@@ -16,11 +41,6 @@ USideScrollerObjectComponent* ASideScrollerActor::GetObjectComponent_Implementat
 USideScrollerMeshControlComponent* ASideScrollerActor::GetSideScrollerMeshControlComponent_Implementation() const
 {
 	return nullptr;
-}
-
-ESideScrollerCategory ASideScrollerActor::GetCategory_Implementation() const
-{
-	return ObjectComponent->GetCategory();
 }
 
 ESideScrollerHorizontalDirection ASideScrollerActor::GetHorizontalDirection_Implementation() const
