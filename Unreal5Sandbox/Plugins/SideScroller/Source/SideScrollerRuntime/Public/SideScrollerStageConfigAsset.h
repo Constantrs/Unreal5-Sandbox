@@ -75,9 +75,6 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerStageConfig
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (ClampMin = "0"))
 	int32 DefaultPlayerCharaID = 0;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	FName StageName = NAME_None;
 
 	/** Area graph; object rows and catalogs are shared by the entire stage. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -101,6 +98,9 @@ class SIDESCROLLERRUNTIME_API USideScrollerStageConfigAsset : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage")
+	FSideScrollerCommonConfig CommonConfig;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (TitleProperty = "StageId"))
 	TArray<FSideScrollerStageConfig> Stages;
 

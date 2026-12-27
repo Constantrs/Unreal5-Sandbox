@@ -66,11 +66,12 @@ int32 USideScrollerStageSelectWidget::GetCurrentPageIndex() const
     return SelectedIndex == INDEX_NONE ? INDEX_NONE : SelectedIndex / StagesPerPage;
 }
 
-void USideScrollerStageSelectWidget::ShowOptions(FName PlayerName, FName ModeName, int32 AreaIndex, ESideScrollerStageSelectState Focus)
+void USideScrollerStageSelectWidget::ShowOptions(FName PlayerName, FName ModeName, int32 AreaIndex, ESideScrollerStageSelectState Focus, FName CheckpointName)
 {
     OptionPlayer = PlayerName;
     OptionArea = AreaIndex;
     OptionMode = ModeName;
+    OptionCheckpoint = CheckpointName;
     OptionFocus = Focus;
     RefreshPage();
 }
@@ -129,6 +130,8 @@ void USideScrollerStageSelectWidget::BuildWidgetTree()
     Layout->AddChildToVerticalBox(PlayerLabel)->SetPadding(FMargin(0, 8, 0, 2));
     Layout->AddChildToVerticalBox(ModeLabel);
     Layout->AddChildToVerticalBox(AreaLabel);
+    CheckpointLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("CheckpointLabel"));
+    Layout->AddChildToVerticalBox(CheckpointLabel);
     PageLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("PageLabel"));
     Layout->AddChildToVerticalBox(PageLabel)->SetPadding(FMargin(0, 8, 0, 4));
 
@@ -147,6 +150,7 @@ void USideScrollerStageSelectWidget::RefreshPage()
     PlayerLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     ModeLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     AreaLabel->SetVisibility(bOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    CheckpointLabel->SetVisibility(bOptions && !OptionCheckpoint.IsNone() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     if (bOptions)
     {
         PlayerLabel->SetText(FText::FromString(FString::Printf(TEXT("%s プレイヤーキャラ：◀ %s ▶"),OptionFocus == ESideScrollerStageSelectState::PlayerSelect ? TEXT(">") : TEXT("  "), *OptionPlayer.ToString())));
@@ -156,6 +160,8 @@ void USideScrollerStageSelectWidget::RefreshPage()
         AreaLabel->SetText(OptionArea == INDEX_NONE ? LOCTEXT("NoArea", "   開始エリアID：未選択") :
             FText::FromString(FString::Printf(TEXT("%s 開始エリアID：◀ %d ▶"), OptionFocus == ESideScrollerStageSelectState::AreaSelect ?  TEXT(">") : TEXT("  "), OptionArea)));
         AreaLabel->SetIsEnabled(OptionArea != INDEX_NONE);
+        CheckpointLabel->SetText(FText::FromString(FString::Printf(TEXT("%s チェックポイント：◀ %s ▶"),
+    OptionFocus == ESideScrollerStageSelectState::CheckpointSelect ? TEXT(">") : TEXT("  "), *OptionCheckpoint.ToString())));
     }
     Help->SetText(bOptions ? LOCTEXT("OptionsHelp", "↑ / ↓ カーソル移動  ← / → 変更  Enter 開始  Esc 終了") :
         LOCTEXT("Help", "↑ / ↓ カーソル移動  Enter 開始  Esc 終了"));
@@ -173,7 +179,7 @@ void USideScrollerStageSelectWidget::RefreshPage()
         const bool bSelected = Index == SelectedIndex;
         Label->SetText(FText::Format(LOCTEXT("StageItem", "{0}{1}"),
             FText::FromString(bSelected ? (bOptions ? TEXT("●  ") : TEXT(">  ")) : TEXT("   ")),
-            FText::FromName(Stages[Index].StageName.IsNone() ? Stages[Index].StageId : Stages[Index].StageName)));
+            FText::FromName(Stages[Index].StageId)));
         Label->SetColorAndOpacity(FSlateColor(bSelected ? FLinearColor::Yellow : FLinearColor::White));
     }
     PageLabel->SetText(FText::Format(LOCTEXT("Page", "現ページ {0} / {1}    ステージ総数 {2}"),

@@ -5,6 +5,7 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "SideScrollerAreaConfigDataAsset.h"
+#include "SSDataAsset_PlayerCatalog.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -88,6 +89,7 @@ void ASideScrollerStageSelectController::MoveCursor(int32 Direction)
         if (!AvailableAreaIndices.IsEmpty())
         {
             Rows.Add(EMenuState::AreaSelect);
+            Rows.Add(EMenuState::CheckpointSelect);
         }
         const int32 Current = Rows.IndexOfByKey(MenuState);
         if (Current == INDEX_NONE)
@@ -111,9 +113,9 @@ void ASideScrollerStageSelectController::NextValue()
 
 void ASideScrollerStageSelectController::ChangeValue(int32 Direction)
 {
-    if (MenuState == EMenuState::PlayerSelect && !PlayerOptions.IsEmpty())
+    if (MenuState == EMenuState::PlayerSelect && !MenuPlayers->PlayersInfo.IsEmpty())
     {
-        PlayerIndex = (PlayerIndex + Direction + PlayerOptions.Num()) % PlayerOptions.Num();
+        PlayerIndex = (PlayerIndex + Direction + MenuPlayers->PlayersInfo.Num()) % MenuPlayers->PlayersInfo.Num();
     }
     else if (MenuState == EMenuState::GameModeSelect && !AvailableModes.IsEmpty())
     {
@@ -122,6 +124,16 @@ void ASideScrollerStageSelectController::ChangeValue(int32 Direction)
     else if (MenuState == EMenuState::AreaSelect && !AvailableAreaIndices.IsEmpty())
     {
         AreaCursor = (AreaCursor + Direction + AvailableAreaIndices.Num()) % AvailableAreaIndices.Num();
+        ResetCheckpoint();
+    }
+    else if (MenuState == EMenuState::CheckpointSelect && SelectedArea())
+    {
+        const int32 Count = SelectedArea()->Checkpoints.Num();
+        if (Count == 0)
+        {
+            return;
+        }
+        CheckpointCursor = (CheckpointCursor + Direction + Count) % Count;
     }
     else
     {
@@ -130,43 +142,49 @@ void ASideScrollerStageSelectController::ChangeValue(int32 Direction)
     RefreshOptions();
 }
 
-void ASideScrollerStageSelectController::RefreshOptions()
+const struct FSideScrollerAreaConfig* ASideScrollerStageSelectController::SelectedArea() const
 {
-    StageSelectWidget->ShowOptions(PlayerOptions[PlayerIndex].PlayerName,
-        AvailableModes.IsValidIndex(ModeCursor) ? AvailableModes[ModeCursor].GameModeName : NAME_None,
-        AvailableAreaIndices.IsValidIndex(AreaCursor) ? AvailableAreaIndices[AreaCursor] : INDEX_NONE,
-        MenuState);
+    return MenuAreaConfig && AvailableAreaIndices.IsValidIndex(AreaCursor)
+    ? MenuAreaConfig->FindArea(AvailableAreaIndices[AreaCursor]) : nullptr;
 }
 
-void ASideScrollerStageSelectController::BeginOptions(TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config)
+void ASideScrollerStageSelectController::ResetCheckpoint()
 {
-    TSet<int32> IDs;
-    for (const auto& PlayerOption : PlayerOptions)
+    const auto* Area = SelectedArea();
+    CheckpointCursor = Area ? Area->FindCheckpointIndex(Area->InitialCheckpointId) : INDEX_NONE;
+}
+
+void ASideScrollerStageSelectController::RefreshOptions()
+{
+    const auto* Area = SelectedArea();
+    const FName PointName = Area && Area->Checkpoints.IsValidIndex(CheckpointCursor)
+        ? Area->Checkpoints[CheckpointCursor].CheckpointName : NAME_None;
+    StageSelectWidget->ShowOptions(MenuPlayers->PlayersInfo[PlayerIndex].PlayerName,
+        AvailableModes.IsValidIndex(ModeCursor) ? AvailableModes[ModeCursor].GameModeName : NAME_None,
+        AvailableAreaIndices.IsValidIndex(AreaCursor) ? AvailableAreaIndices[AreaCursor] : INDEX_NONE,
+        MenuState, PointName);
+}
+
+void ASideScrollerStageSelectController::BeginOptions(FSideScrollerStageConfig& Stage)
+{
+    if (!StageConfigs || StageConfigs->CommonConfig.PlayerCatalog.IsNull())
     {
-        if (PlayerOption.PlayerName.IsNone() || PlayerOption.PlayerCharaID < 0 || IDs.Contains(PlayerOption.PlayerCharaID))
-        {
-            StageSelectWidget->SetStatusMessage(FText::FromString(TEXT("キャラクター名称入力した上にIDの有効をチェックしてください.")));
-            return;
-        }
-        IDs.Add(PlayerOption.PlayerCharaID);
-    }
-    if (PlayerOptions.IsEmpty())
-    {
-        StageSelectWidget->SetStatusMessage(FText::FromString(TEXT("PlayerOptionsにキャラクター情報を追加してください.")));
+        StageSelectWidget->SetStatusMessage(FText::FromString(TEXT("StageConfigs.CommonConfig.PlayerAssetsを設定してください")));
         return;
     }
     MenuState = EMenuState::LoadingOptions;
     const uint64 Version = ++OptionsVersion;
-    if (Config.IsNull())
+    TArray<FSoftObjectPath> Paths{StageConfigs->CommonConfig.PlayerCatalog.ToSoftObjectPath()};
+    const auto Config = Stage.AreaConfig;
+    if (!Config.IsNull())
     {
-        FinishOptions(Version, Config);
-        return;
+        Paths.AddUnique(Config.ToSoftObjectPath());
     }
     StageSelectWidget->SetStatusMessage(FText::FromString(TEXT("エリア情報を取得中...，Esc 終了")));
-    AreaConfigHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(
-        Config.ToSoftObjectPath(), FStreamableDelegate::CreateUObject(this,
-            &ASideScrollerStageSelectController::FinishOptions, Version, Config));
-    if (!AreaConfigHandle)
+    OptionsHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(
+        Paths, FStreamableDelegate::CreateUObject(this,
+            &ASideScrollerStageSelectController::FinishOptions, Version, Config,  Stage.DefaultPlayerCharaID));
+    if (!OptionsHandle)
     {
         ReturnToStages();
         StageSelectWidget->SetStatusMessage(FText::FromString(TEXT("エリア配置情報の取得が失敗.")));
@@ -174,9 +192,27 @@ void ASideScrollerStageSelectController::BeginOptions(TSoftObjectPtr<USideScroll
 }
 
 void ASideScrollerStageSelectController::FinishOptions(uint64 Version,
-    TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config)
+    TSoftObjectPtr<USideScrollerAreaConfigDataAsset> Config, int32 DefaultPlayerCharaID)
 {
     if (Version != OptionsVersion || MenuState != EMenuState::LoadingOptions || !StageSelectWidget) { return; }
+    MenuPlayers = StageConfigs->CommonConfig.PlayerCatalog.Get();
+    FString CatalogError;
+    if (!MenuPlayers || !MenuPlayers->ValidateCatalog(CatalogError))
+    {
+        ReturnToStages();
+        StageSelectWidget->SetStatusMessage(FText::FromString(CatalogError.IsEmpty() ? TEXT("プレイヤーカタログロード失敗") : CatalogError));
+        return;
+    }
+    PlayerIndex = MenuPlayers->PlayersInfo.IndexOfByPredicate([DefaultPlayerCharaID](const auto& Entry)
+    {
+        return Entry.Id == DefaultPlayerCharaID;
+    });
+    if (PlayerIndex == INDEX_NONE)
+    {
+        ReturnToStages();
+        StageSelectWidget->SetStatusMessage(FText::FromString(TEXT("DefaultPlayerCharaID プレイヤーカタログに存在しません。")));
+        return;
+    }
     AvailableAreaIndices.Reset();
     AreaCursor = INDEX_NONE;
     if (!Config.IsNull())
@@ -185,14 +221,16 @@ void ASideScrollerStageSelectController::FinishOptions(uint64 Version,
         if (!Config.IsValid() || !Config->Validate(Error))
         {
             ReturnToStages();
-            StageSelectWidget->SetStatusMessage(FText::FromString(Error.IsEmpty() ? TEXT("エリア配置ローディング失敗.") : Error));
+            StageSelectWidget->SetStatusMessage(FText::FromString(Error.IsEmpty() ? TEXT("エリアコンフィグロード失敗") : Error));
             return;
         }
         for (const auto& Area : Config->Areas) { AvailableAreaIndices.Add(Area.AreaIndex); }
         AvailableAreaIndices.Sort();
         AreaCursor = AvailableAreaIndices.IndexOfByKey(Config->InitialAreaIndex);
     }
-    AreaConfigHandle.Reset();
+    MenuAreaConfig = Config.Get();
+    ResetCheckpoint();
+    OptionsHandle.Reset();
     MenuState = EMenuState::PlayerSelect;
     StageSelectWidget->SetStatusMessage(FText::GetEmpty());
     RefreshOptions();
@@ -204,10 +242,13 @@ void ASideScrollerStageSelectController::ReturnToStages()
     MenuState = EMenuState::StageSelect;
     ModeCursor = INDEX_NONE;
     AvailableModes.Reset();
-    if (AreaConfigHandle)
+    MenuPlayers = nullptr;
+    MenuAreaConfig = nullptr;
+    CheckpointCursor = INDEX_NONE;
+    if (OptionsHandle)
     {
-        AreaConfigHandle->CancelHandle();
-        AreaConfigHandle.Reset();
+        OptionsHandle->CancelHandle();
+        OptionsHandle.Reset();
     }
     AvailableAreaIndices.Reset();
     AreaCursor = INDEX_NONE;
@@ -247,16 +288,20 @@ void ASideScrollerStageSelectController::ConfirmStage()
         }
         AvailableModes = Selected.GameModes;
         ModeCursor = 0;
-        BeginOptions(Selected.AreaConfig);
+        BeginOptions(Selected);
         return;
     }
     MenuState = EMenuState::OpeningLevel;
-    UE_LOG(LogSideScrollerStageSelect, Display, TEXT("Opening stage %s: %s"), *Selected.StageName.ToString(), *Level);
+    UE_LOG(LogSideScrollerStageSelect, Display, TEXT("Opening stage %s: %s"), *Selected.StageId.ToString(), *Level);
     FSideScrollerStageOptions Selection;
     Selection.StageId = Selected.StageId;
-    Selection.PlayerCharaID = PlayerOptions[PlayerIndex].PlayerCharaID;
+    Selection.PlayerCharaID = MenuPlayers->PlayersInfo[PlayerIndex].Id;
     Selection.GameModeID = AvailableModes.IsValidIndex(ModeCursor) ? AvailableModes[ModeCursor].GameModeID : INDEX_NONE;
     Selection.AreaIndex = AvailableAreaIndices.IsValidIndex(AreaCursor) ? AvailableAreaIndices[AreaCursor] : INDEX_NONE;
+    if (const auto* Area = SelectedArea())
+    {
+        Selection.CheckpointId = Area->Checkpoints[CheckpointCursor].CheckpointId;
+    }
     const FString Options = USideScrollerStageConfigAsset::BuildStageOptions(Selection);
     UGameplayStatics::OpenLevel(this, FName(*Level), true, Options);
 }

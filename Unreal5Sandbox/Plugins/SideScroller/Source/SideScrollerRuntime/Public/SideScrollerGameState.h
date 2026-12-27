@@ -33,6 +33,22 @@ class SIDESCROLLERRUNTIME_API ASideScrollerGameState : public AGameState
     GENERATED_BODY()
 
 public:
+    bool RegisterCheckpoint(ASideScrollerCheckpoint* Point);
+    void UnregisterCheckpoint(ASideScrollerCheckpoint* Point);
+
+    UFUNCTION(BlueprintPure, Category = "SideScroller|Checkpoint")
+    ASideScrollerCheckpoint* FindCheckpoint(int32 AreaIndex, int32 CheckpointId) const;
+
+    UFUNCTION(BlueprintPure, Category = "SideScroller|Checkpoint")
+    bool GetCheckpointTransform(int32 AreaIndex, int32 CheckpointId, FTransform& OutTransform) const;
+
+    UFUNCTION(BlueprintCallable, Category = "SideScroller|Checkpoint")
+    bool SetCurrentCheckpoint(int32 AreaIndex, int32 CheckpointId);
+
+    /** X = area, Y = checkpoint. Remains valid when the sublevel unloads. */
+    UFUNCTION(BlueprintPure, Category = "SideScroller|Checkpoint")
+    FIntPoint GetCurrentCheckpoint() const { return CurrentCheckpoint; }
+    
     bool InitializeStageObjects(FSideScrollerStageLoadResult&& Assets, const class USideScrollerAreaConfigDataAsset& Config, FString& OutError);
     bool ActivateArea(int32 AreaIndex, FString& OutError);
     void DeactivateArea();

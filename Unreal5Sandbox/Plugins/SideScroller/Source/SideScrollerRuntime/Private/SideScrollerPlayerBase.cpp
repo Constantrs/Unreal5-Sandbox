@@ -4,7 +4,7 @@
 
 ASideScrollerPlayerBase::ASideScrollerPlayerBase()
 {
-	GetObjectComponent()->SetCategory(ESideScrollerCategory::PL);
+	ObjectComponent->SetCategory(ESideScrollerCategory::PL);
 	
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 	AutoPossessAI = EAutoPossessAI::Disabled;

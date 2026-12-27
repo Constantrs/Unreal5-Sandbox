@@ -5,8 +5,16 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PawnMovementComponent.h"
+#include "SideScrollerAreaConfigDataAsset.h"
 #include "LoadingScreenSubsystem.h"
 #include "SideScrollerGameState.h"
+#include "SideScrollerObject.h"
+#include "SideScrollerPlayerBase.h"
+#include "SideScrollerPlayerController.h"
+#include "SideScrollerMeshControlComponent.h"
+#include "SideScrollerObjectComponent.h"
 #include "SideScrollerAreaLoadSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSideScrollerGameMode, Log, All);
@@ -14,24 +22,137 @@ DEFINE_LOG_CATEGORY_STATIC(LogSideScrollerGameMode, Log, All);
 ASideScrollerGameMode::ASideScrollerGameMode()
 {
     GameStateClass = ASideScrollerGameState::StaticClass();
+    PlayerControllerClass = ASideScrollerPlayerController::StaticClass();
 }
 
 void ASideScrollerGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
     USideScrollerStageConfigAsset::ParseStageOptions(Options, StageOptions, StageOptionError);
-    StageId = StageOptions.StageId;
-    UE_LOG(LogSideScrollerGameMode, Display, TEXT("StageId=%s PlayerCharaID=%d AreaIndex=%d"),
-        *StageId.ToString(),
-        StageOptions.PlayerCharaID,
-        StageOptions.AreaIndex);
+}
+
+bool ASideScrollerGameMode::UpdatePlayerStartSpot(AController* Player, const FString& Portal, FString& OutErrorMessage)
+{
+    // Defer start selection until the selected character class and level collision are ready.
+    if (GetNetMode() == NM_DedicatedServer || !Cast<APlayerController>(Player))
+    {
+        return Super::UpdatePlayerStartSpot(Player, Portal, OutErrorMessage);
+    }
+    OutErrorMessage.Reset();
+    return true;
+}
+
+void ASideScrollerGameMode::RestartPlayer(AController* NewPlayer)
+{
+    if (GetNetMode() == NM_DedicatedServer || !Cast<APlayerController>(NewPlayer))
+    {
+        Super::RestartPlayer(NewPlayer);
+        return;
+    }
+    if (!IsStageReady() || !LoadedPlayer.Class || PendingRestart.IsValid())
+    {
+        return;
+    }
+    if (!bUsingAreaStreaming)
+    {
+        Super::RestartPlayer(NewPlayer);
+        return;
+    }
+    const auto* State = GetGameState<ASideScrollerGameState>();
+    auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
+    if (!State || !Areas)
+    {
+        return;
+    }
+    const FIntPoint Key = State->GetCurrentCheckpoint();
+    if (Areas->GetCurrentAreaIndex() == Key.X)
+    {
+        if (!PlacePlayer(NewPlayer, Key))
+        {
+            HandleAreaFailed(Key.X, TEXT("Cannot restart player at current checkpoint."));
+        }
+        return;
+    }
+    RestartKey = Key;
+    PendingRestart = NewPlayer;
+    if (!Areas->RequestEnterArea(Key.X))
+    {
+        PendingRestart.Reset();
+        HandleAreaFailed(Key.X, TEXT("Cannot enter the respawn area."));
+    }
+}
+
+UClass* ASideScrollerGameMode::GetDefaultPawnClassForController_Implementation(AController* InController)
+{
+    if (GetNetMode() == NM_DedicatedServer || !Cast<APlayerController>(InController))
+    {
+        return Super::GetDefaultPawnClassForController_Implementation(InController);
+    }
+    return LoadedPlayer.Class.Get();
+}
+
+APawn* ASideScrollerGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform)
+{
+    if (GetNetMode() == NM_DedicatedServer || !Cast<APlayerController>(NewPlayer))
+    {
+        return Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, SpawnTransform);
+    }
+    if (!LoadedPlayer.Class || bEndingPlay || !AssetLoadRequestId)
+    {
+        return nullptr;
+    }
+    auto* Pawn = GetWorld()->SpawnActorDeferred<ASideScrollerPlayerBase>(LoadedPlayer.Class, SpawnTransform,
+        nullptr, GetInstigator(), ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+    if (!Pawn)
+    {
+        return nullptr;
+    }
+    Pawn->SetFlags(RF_Transient);
+    FSideScrollerObjectSpawnRow Row;
+    Row.ObjectInfo.Category = ESideScrollerCategory::PL;
+    Row.ObjectInfo.Id = LoadedPlayer.Info.Id;
+    Row.Transform = SpawnTransform;
+    if (const auto* State = GetGameState<ASideScrollerGameState>())
+    {
+        Row.ObjectParam.AreaIndex = State->GetCurrentAreaIndex();
+    }
+    ISideScrollerSpawnable::Execute_SetSerializeInfo(Pawn, Row);
+    if (!IsValid(Pawn) || Pawn->IsActorBeingDestroyed())
+    {
+        return nullptr;
+    }
+    auto* Object = ISideScrollerObject::Execute_GetObjectComponent(Pawn);
+    auto* Meshes = ISideScrollerObject::Execute_GetSideScrollerMeshControlComponent(Pawn);
+    FString Error;
+    if (IsValid(Object) && Object->GetOwner() == Pawn && IsValid(Meshes) && Meshes->GetOwner() == Pawn &&
+        Object->GetID() == Row.ObjectInfo.Id &&
+        Object->GetCategory() == ESideScrollerCategory::PL &&
+        Object->GetObjectParam().AreaIndex == Row.ObjectParam.AreaIndex &&
+        Object->GetDefaultTransform().Equals(SpawnTransform) &&
+        Meshes->SetMeshData(LoadedPlayer.MeshData, Error))
+    {
+        Pawn->FinishSpawning(SpawnTransform);
+        if (IsValid(Pawn) && !Pawn->IsActorBeingDestroyed() && !bEndingPlay && AssetLoadRequestId &&
+            IsValid(Meshes) && Meshes == ISideScrollerObject::Execute_GetSideScrollerMeshControlComponent(Pawn) && Meshes->IsMeshInitialized() &&
+            ISideScrollerSpawnable::Execute_GetCategory(Pawn) == ESideScrollerCategory::PL &&
+            ISideScrollerSpawnable::Execute_GetID(Pawn) == Row.ObjectInfo.Id &&
+            IsValid(Object) && Object == ISideScrollerObject::Execute_GetObjectComponent(Pawn) && Object->RegisterWithGameState())
+        {
+            return Pawn;
+        }
+    }
+    if (IsValid(Pawn))
+    {
+        Pawn->Destroy();
+    }
+    UE_LOG(LogSideScrollerGameMode, Error, TEXT("Failed to initialize PlayerCharaID=%d. %s"), Row.ObjectInfo.Id, *Error);
+    return nullptr;
 }
 
 ESideScrollerLoadState ASideScrollerGameMode::GetLoadState() const
 {
     if (LoadState != ESideScrollerLoadState::LoadingStageConfig &&
-    LoadState != ESideScrollerLoadState::LoadingDefinitions &&
-    LoadState != ESideScrollerLoadState::LoadingMeshes)
+    LoadState != ESideScrollerLoadState::LoadingDefinitions)
     {
         return LoadState;
     }
@@ -91,21 +212,10 @@ bool ASideScrollerGameMode::ReleaseStageAssets()
         }
         if (!bEndingPlay)
         {
-            OnObjectsLoadFailed(ObjectLoadError);
+            OnStageObjectsLoadFailed(ObjectLoadError);
         }
     }
     return true;
-}
-
-
-void ASideScrollerGameMode::OnObjectsReady()
-{
-    
-}
-
-void ASideScrollerGameMode::OnObjectsLoadFailed(const FString& Reason)
-{
-    
 }
 
 void ASideScrollerGameMode::StartStageConfigLoading()
@@ -119,17 +229,19 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         FailObjectLoading(StageOptionError);
         return;
     }
-
     FName ResolvedId;
     FSideScrollerStageConfig Config;
     FString Error;
-    if (!StageConfigs || !StageConfigs->ResolveStage(StageId, GetWorld()->GetOutermost()->GetName(), ResolvedId, Config, Error))
+    if (!StageConfigs || !StageConfigs->ResolveStage(StageOptions.StageId, GetWorld()->GetOutermost()->GetName(), ResolvedId, Config, Error))
     {
         FailObjectLoading(StageConfigs ? Error : TEXT("Assign the shared StageConfigs asset in the GameMode Blueprint."));
         return;
     }
-    StageId = ResolvedId;
-    StageOptions.StageId = StageId;
+    StageOptions.StageId = ResolvedId;
+    if (StageOptions.PlayerCharaID == INDEX_NONE)
+    {
+        StageOptions.PlayerCharaID = Config.DefaultPlayerCharaID;
+    }
     FSideScrollerGameModeEntry SelectedMode;
     if (!Config.ResolveGameMode(StageOptions.GameModeID, SelectedMode, Error))
     {
@@ -137,11 +249,11 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         return;
     }
     StageOptions.GameModeID = SelectedMode.GameModeID;
-    UE_LOG(LogSideScrollerGameMode, Display, TEXT("Stage %s GameMode=%d SpawnTable=%s"),
-        *StageId.ToString(), StageOptions.GameModeID, *SelectedMode.ObjectSpawnTable.ToString());
-    if (Config.AreaConfig.IsNull() && StageOptions.AreaIndex != INDEX_NONE)
+    UE_LOG(LogSideScrollerGameMode, Display, TEXT("Stage %s PlayerCharaID=%d GameMode=%d SpawnTable=%s"),
+        *ResolvedId.ToString(), StageOptions.PlayerCharaID, StageOptions.GameModeID, *SelectedMode.ObjectSpawnTable.ToString());
+    if (Config.AreaConfig.IsNull() && (StageOptions.AreaIndex != INDEX_NONE || StageOptions.CheckpointId != INDEX_NONE))
     {
-        FailObjectLoading(TEXT("AreaIndex requires an AreaConfig."));
+        FailObjectLoading(TEXT("AreaIndex and CheckpointId require an AreaConfig."));
         return;
     }
     if (!Config.AreaConfig.IsNull())
@@ -165,9 +277,13 @@ void ASideScrollerGameMode::StartStageConfigLoading()
         Areas->SetActivationEnabled(false);
         Areas->OnConfigurationReady.BindUObject(this, &ASideScrollerGameMode::TryInitializeAreaObjects);
     }
-    
     USideScrollerAssetLoadSubsystem* Loader = BindAssetLoader();
-    AssetLoadRequestId = Loader ? Loader->LoadStageAssets(StageConfigs, StageId) : 0;
+    AssetLoadRequestId = Loader ? Loader->LoadConfiguredObjectAssets(StageConfigs->CommonConfig, SelectedMode, ResolvedId, StageOptions.PlayerCharaID) : 0;
+    if (!AssetLoadRequestId)
+    {
+        FailObjectLoading(TEXT("Cannot start stage resource request."));
+        return;
+    }
     if (!AssetLoadRequestId)
     {
         FailObjectLoading(TEXT("Cannot start stage resource request."));
@@ -259,21 +375,67 @@ void ASideScrollerGameMode::TryInitializeAreaObjects()
     }
     auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
     auto* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>();
-    if (!Areas->GetConfiguration() || Loader->GetLoadState(AssetLoadRequestId) != ESideScrollerAssetLoadState::Ready)
+    if (!Areas->GetConfiguration()|| !LoadedPlayer.Class || Loader->GetLoadState(AssetLoadRequestId) != ESideScrollerAssetLoadState::Ready)
     {
         return;
     }
     auto* State = GetGameState<ASideScrollerGameState>();
     FString Error;
-    FSideScrollerStageLoadResult Assets;
-    if (!State || !Loader->CopyLoadedResult(AssetLoadRequestId, Assets) ||
-        !State->InitializeStageObjects(MoveTemp(Assets), *Areas->GetConfiguration(), Error))
+    const auto* Config = Areas->GetConfiguration();
+    const int32 StartArea = StageOptions.AreaIndex == INDEX_NONE ? Config->InitialAreaIndex : StageOptions.AreaIndex;
+    const auto* Area = Config->FindArea(StartArea);
+    if (!Area)
+    {
+        FailObjectLoading(FString::Printf(TEXT("Unknown start AreaIndex=%d."), StartArea));
+        return;
+    }
+    if (StageOptions.CheckpointId == INDEX_NONE)
+    {
+        StageOptions.CheckpointId = Area->InitialCheckpointId;
+    }
+    if (Area->FindCheckpointIndex(StageOptions.CheckpointId) == INDEX_NONE)
+    {
+        FailObjectLoading(FString::Printf(TEXT("Unknown CheckpointId=%d for AreaIndex=%d."), StageOptions.CheckpointId, StartArea));
+        return;
+    }
+    if (!State || !State->InitializeStageObjects(MoveTemp(SpawnData), *Config, Error))
     {
         FailObjectLoading(Error.IsEmpty() ? TEXT("Cannot initialize stage objects.") : Error);
         return;
     }
     Areas->ActivateObjects.BindUObject(State, &ASideScrollerGameState::ActivateArea);
     Areas->SetActivationEnabled(true);
+}
+
+bool ASideScrollerGameMode::PlacePlayer(AController* Player, FIntPoint Key)
+{
+    auto* State = GetGameState<ASideScrollerGameState>();
+    FTransform Spawn;
+    if (!IsValid(Player) || !State || !State->GetCheckpointTransform(Key.X, Key.Y, Spawn))
+    {
+        return false;
+    }
+    if (APawn* Pawn = Player->GetPawn())
+    {
+        if (!Pawn->TeleportTo(Spawn.GetLocation(), Spawn.Rotator()))
+        {
+            return false;
+        }
+        if (auto* Movement = Pawn->GetMovementComponent())
+        {
+            Movement->StopMovementImmediately();
+        }
+        Player->SetControlRotation(Spawn.Rotator());
+        if (auto* PC = Cast<ASideScrollerPlayerController>(Player))
+        {
+            PC->ResetFollowCamera();
+        }
+    }
+    else
+    {
+        RestartPlayerAtTransform(Player, Spawn);
+    }
+    return IsValid(Player->GetPawn()) && Player->GetPawn()->GetController() == Player;
 }
 
 void ASideScrollerGameMode::SpawnStageObjects()
@@ -296,12 +458,28 @@ void ASideScrollerGameMode::SpawnStageObjects()
         }
         SpawnedObjects.Add(Actor);
     }
+    auto* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC || PC->GetPawn())
+    {
+        FailObjectLoading(TEXT("Expected one player controller without an auto-possessed Pawn."));
+        return;
+    }
+    Super::RestartPlayer(PC);
+    if (bEndingPlay || LoadState != ESideScrollerLoadState::Spawning)
+    {
+        return;
+    }
+    if (!IsValid(PC->GetPawn()) || PC->GetPawn()->GetController() != PC)
+    {
+        FailObjectLoading(TEXT("Player spawn failed. Check PlayerStart and player definition."));
+        return;
+    }
     LoadState = ESideScrollerLoadState::Ready;
     GetWorldTimerManager().ClearTimer(LoadProgressTimer);
     UE_LOG(LogSideScrollerGameMode, Display, TEXT("Stage object initialization complete: %d instances, %d Enemy types, %d Trigger types."),
         SpawnedObjects.Num(), SpawnData.Enemies.Num(), SpawnData.Triggers.Num());
     SpawnData = FSideScrollerStageLoadResult(); // Loader retains the batch; GameMode drops its temporary copy.
-    OnObjectsReady();
+    OnStageObjectsReady();
     if (!bEndingPlay)
     {
         if (ULoadingScreenSubsystem* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>())
@@ -324,7 +502,7 @@ void ASideScrollerGameMode::UpdateLoadingProgress()
     {
         const float Assets = Loader->GetLoadProgress(AssetLoadRequestId);
         const float Maps = bUsingAreaStreaming ? GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>()->GetInitialLoadProgress() : Assets;
-        Loading->SetLoadingProgress(FMath::Max(Loading->GetProgress(), 0.45f * (Assets + Maps))); 
+        Loading->SetLoadingProgress(FMath::Max(Loading->GetProgress(), 0.45f * (Assets + Maps)));
     }
 }
 
@@ -358,7 +536,7 @@ void ASideScrollerGameMode::FailObjectLoading(const FString& Reason)
     UE_LOG(LogSideScrollerGameMode, Error, TEXT("Object loading failed: %s"), *ObjectLoadError);
     if (!bEndingPlay)
     {
-        OnObjectsLoadFailed(ObjectLoadError);
+        OnStageObjectsLoadFailed(ObjectLoadError);
     }
 }
 
@@ -368,6 +546,9 @@ void ASideScrollerGameMode::ClearAssetRequest()
     {
         State->ClearStageObjects();
     }
+    LoadedPlayer = FSideScrollerLoadedPlayer();
+    SpawnData = FSideScrollerStageLoadResult();
+    PendingRestart.Reset();
     const int32 Id = AssetLoadRequestId;
     AssetLoadRequestId = 0;
     if (USideScrollerAssetLoadSubsystem* Loader = GetWorld()->GetSubsystem<USideScrollerAssetLoadSubsystem>())
@@ -389,13 +570,12 @@ void ASideScrollerGameMode::HandleAssetsReady(int32 RequestId)
         TryInitializeAreaObjects();
         return;
     }
-    if (!Loader || !Loader->CopyLoadedResult(RequestId, SpawnData))
+    LoadedPlayer = MoveTemp(SpawnData.Player);
+    if (bUsingAreaStreaming)
     {
-        FailObjectLoading(TEXT("Loaded result was released before spawning."));
+        TryInitializeAreaObjects();
         return;
     }
-    
-    StageId = SpawnData.StageId.IsNone() ? StageId : SpawnData.StageId;
     SpawnStageObjects();
 }
 
@@ -428,7 +608,7 @@ void ASideScrollerGameMode::HandleAssetsCancelled(int32 RequestId)
     }
     if (!bEndingPlay)
     {
-        OnObjectsLoadFailed(ObjectLoadError);
+        OnStageObjectsLoadFailed(ObjectLoadError);
     }
 }
 
@@ -438,10 +618,40 @@ void ASideScrollerGameMode::HandleAreaActivated(int32 AreaIndex)
     {
         return;
     }
+    if (IsStageReady())
+    {
+        if (PendingRestart.IsValid() && RestartKey.X == AreaIndex)
+        {
+            AController* Player = PendingRestart.Get();
+            PendingRestart.Reset();
+            if (!PlacePlayer(Player, RestartKey))
+            {
+                HandleAreaFailed(AreaIndex, TEXT("Cannot place player at the reloaded checkpoint."));
+            }
+        }
+        return;
+    }
     StageOptions.AreaIndex = AreaIndex;
+    auto* State = GetGameState<ASideScrollerGameState>();
+    if (!State || !State->SetCurrentCheckpoint(AreaIndex, StageOptions.CheckpointId))
+    {
+        FailObjectLoading(FString::Printf(TEXT("Missing checkpoint actor: AreaIndex=%d CheckpointId=%d. Check PrimaryLevel."),
+            AreaIndex, StageOptions.CheckpointId));
+        return;
+    }
+    auto* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC || PC->GetPawn() || !PlacePlayer(PC, State->GetCurrentCheckpoint()))
+    {
+        FailObjectLoading(TEXT("Player spawn failed. Check PlayerClass, Auto Possess and checkpoint clearance."));
+        return;
+    }
+    if (bEndingPlay || !bUsingAreaStreaming)
+    {
+        return;
+    }
     LoadState = ESideScrollerLoadState::Ready;
     GetWorldTimerManager().ClearTimer(LoadProgressTimer);
-    OnObjectsReady();
+    OnStageObjectsReady();
     if (!bEndingPlay)
     {
         if (auto* Loading = GetWorld()->GetSubsystem<ULoadingScreenSubsystem>())
@@ -456,6 +666,10 @@ void ASideScrollerGameMode::HandleAreaFailed(int32 AreaIndex, const FString& Rea
     if (bEndingPlay || !bUsingAreaStreaming)
     {
         return;
+    }
+    if (AreaIndex == RestartKey.X || AreaIndex == INDEX_NONE)
+    {
+        PendingRestart.Reset();
     }
     // Initial failure uses the existing startup rollback/UI path. Later failures remain inspectable
     // per area, preserving the old safe region and allowing gameplay to display a retry/exit UI.
@@ -473,7 +687,7 @@ void ASideScrollerGameMode::HandleAreaFailed(int32 AreaIndex, const FString& Rea
                 LoadState = ESideScrollerLoadState::Failed;
             }
         }
-        OnObjectsLoadFailed(Reason);
+        OnStageObjectsLoadFailed(Reason);
     }
 }
 
@@ -492,5 +706,5 @@ void ASideScrollerGameMode::HandleAreaStreamingStopped()
     {
         Loading->CancelLoading();
     }
-    OnObjectsLoadFailed(ObjectLoadError); 
+    OnStageObjectsLoadFailed(ObjectLoadError);
 }

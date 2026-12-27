@@ -15,6 +15,7 @@ enum class ESideScrollerStageSelectState : uint8
     PlayerSelect,
     GameModeSelect,
     AreaSelect,
+    CheckpointSelect,
     OpeningLevel
 };
 
@@ -51,7 +52,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Stage Select")
     int32 GetCurrentPageIndex() const;
 
-    void ShowOptions(FName PlayerName, FName ModeName, int32 AreaIndex, ESideScrollerStageSelectState Focus);
+    void ShowOptions(FName PlayerName, FName ModeName, int32 AreaIndex, ESideScrollerStageSelectState Focus, FName CheckpointName = NAME_None);
     void SetStatusMessage(const FText& Message);
 
 protected:
@@ -88,10 +89,14 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UTextBlock> Help;
 
-    UPROPERTY(Transient) TObjectPtr<UTextBlock> ModeLabel;
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> ModeLabel;
+
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> CheckpointLabel;
     FName OptionMode;
     FName OptionPlayer;
     int32 OptionArea = INDEX_NONE;
+    FName OptionCheckpoint;
     ESideScrollerStageSelectState OptionFocus = ESideScrollerStageSelectState::StageSelect;
     int32 SelectedIndex = INDEX_NONE;
     FText StatusMessage;

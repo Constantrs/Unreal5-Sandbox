@@ -8,6 +8,65 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "SideScrollerMeshControlComponent.h"
+#include "SideScrollerCheckpoint.h"
+#include "SideScrollerAreaLoadSubsystem.h"
+
+bool ASideScrollerGameState::RegisterCheckpoint(ASideScrollerCheckpoint* Point)
+{
+    if (!IsValid(Point) || Point->GetWorld() != GetWorld() || Point->AreaIndex < 0 || Point->CheckpointId < 0)
+    {
+        return false;
+    }
+    auto& Slot = Checkpoints.FindOrAdd(FIntPoint(Point->AreaIndex, Point->CheckpointId));
+    if (Slot.IsValid() && Slot.Get() != Point)
+    {
+        return false;
+    }
+    Slot = Point;
+    return true;
+}
+
+void ASideScrollerGameState::UnregisterCheckpoint(ASideScrollerCheckpoint* Point)
+{
+    if (Point)
+    {
+        const FIntPoint Key(Point->AreaIndex, Point->CheckpointId);
+        const auto* Slot = Checkpoints.Find(Key);
+        if (Slot && Slot->Get(true) == Point)
+        {
+            Checkpoints.Remove(Key);
+        }
+    }
+}
+
+ASideScrollerCheckpoint* ASideScrollerGameState::FindCheckpoint(int32 AreaIndex, int32 CheckpointId) const
+{
+    return Checkpoints.FindRef(FIntPoint(AreaIndex, CheckpointId)).Get();
+}
+
+bool ASideScrollerGameState::GetCheckpointTransform(int32 AreaIndex, int32 CheckpointId, FTransform& OutTransform) const
+{
+    const auto* Point = FindCheckpoint(AreaIndex, CheckpointId);
+    if (!Point)
+    {
+        return false;
+    }
+    OutTransform = FTransform(FRotator(0, Point->GetActorRotation().Yaw, 0), Point->GetActorLocation());
+    return true;
+}
+
+bool ASideScrollerGameState::SetCurrentCheckpoint(int32 AreaIndex, int32 CheckpointId)
+{
+    const auto* Areas = GetWorld()->GetSubsystem<USideScrollerAreaLoadSubsystem>();
+    const auto* Config = Areas ? Areas->GetConfiguration() : nullptr;
+    const auto* Area = Config ? Config->FindArea(AreaIndex) : nullptr;
+    if (!Area || Area->FindCheckpointIndex(CheckpointId) == INDEX_NONE || !FindCheckpoint(AreaIndex, CheckpointId))
+    {
+        return false;
+    }
+    CurrentCheckpoint = FIntPoint(AreaIndex, CheckpointId);
+    return true;
+}
 
 bool ASideScrollerGameState::InitializeStageObjects(FSideScrollerStageLoadResult&& Assets, const USideScrollerAreaConfigDataAsset& Config, FString& OutError)
 {

@@ -14,6 +14,9 @@ struct SIDESCROLLERRUNTIME_API FSideScrollerPlayerAssetInfo
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 Id = 0;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player")
+	FName PlayerName = NAME_None;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (AllowedTypes = "SSPrimaryDataAsset_Player"))
 	FPrimaryAssetId PrimaryAssetId;
 };

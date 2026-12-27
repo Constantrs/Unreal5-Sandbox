@@ -13,7 +13,6 @@ enum class ESideScrollerLoadState : uint8
     Uninitialized,
     LoadingStageConfig,
     LoadingDefinitions,
-    LoadingMeshes,
     Spawning,
     Ready,
     Failed,
@@ -30,6 +29,11 @@ public:
     ASideScrollerGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 
+    virtual bool UpdatePlayerStartSpot(AController* Player, const FString& Portal, FString& OutErrorMessage) override;
+    virtual void RestartPlayer(AController* NewPlayer) override;
+    virtual UClass* GetDefaultPawnClassForController_Implementation(AController* InController) override;
+    virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
+    
     UFUNCTION(BlueprintPure, Category = "SideScroller")
     ESideScrollerLoadState GetLoadState() const;
 
@@ -55,20 +59,24 @@ protected:
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SideScroller|Stage")
     FSideScrollerStageOptions StageOptions;
-    
-    virtual void OnObjectsReady();
-    virtual void OnObjectsLoadFailed(const FString& Reason);
-    
-    void StartStageConfigLoading();
+
+    /** All supported scene objects are initialized. */
+    UFUNCTION(BlueprintImplementableEvent, Category = "Stage|Objects")
+    void OnStageObjectsReady();
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "Stage|Objects")
+    void OnStageObjectsLoadFailed(const FString& Reason);
     
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-    
+
+    void StartStageConfigLoading();
 private:
     USideScrollerAssetLoadSubsystem* BindAssetLoader();
     
     void TryStartLoading();
     void TryInitializeAreaObjects();
+    bool PlacePlayer(AController* Player, FIntPoint Key);
     void SpawnStageObjects();
     void UpdateLoadingProgress();
     void FailObjectLoading(const FString& Reason);
@@ -91,20 +99,27 @@ private:
 
     UFUNCTION()
     void HandleAreaStreamingStopped();
-    
-    FTimerHandle LoadProgressTimer;
-    int32 AssetLoadRequestId = 0;
-    bool bEndingPlay = false;
-    bool bUsingAreaStreaming = false;
-    ESideScrollerLoadState LoadState = ESideScrollerLoadState::Uninitialized;
-    FString ObjectLoadError;
-    FString StageOptionError;
 
-    // Only retained while synchronous spawn/Blueprint initialization is executing.
     UPROPERTY(Transient)
     FSideScrollerStageLoadResult SpawnData;
     
     UPROPERTY(Transient)
     TArray<TWeakObjectPtr<AActor>> SpawnedObjects;
+    
+    UPROPERTY(Transient)
+    FSideScrollerLoadedPlayer LoadedPlayer;
+
+    TWeakObjectPtr<AController> PendingRestart;
+    FIntPoint RestartKey{INDEX_NONE, INDEX_NONE};
+
+    ESideScrollerLoadState LoadState = ESideScrollerLoadState::Uninitialized;
+
+    FString ObjectLoadError;
+    FString StageOptionError;
+    
+    FTimerHandle LoadProgressTimer;
+    int32 AssetLoadRequestId = 0;
+    bool bEndingPlay = false;
+    bool bUsingAreaStreaming = false;
 };
 
